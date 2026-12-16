@@ -544,7 +544,11 @@ AnalysisControl::ConvergenceBehaviors AnalysisControl::adjustStepLengthDampingFa
 				m_OCCAMsmoothing || m_ABICconverage)
 			{
 				// Value of objective functional decrease from the one of previous iteration
-				if (m_ABICinversion)
+				// DISTORTION_SCHEDULE (2026-11-27): ABIC values with and without
+				// distortion unknowns cannot be compared, so the ABIC test is
+				// skipped when the last two steps differ in this respect.
+				if (m_ABICinversion &&
+					isDistortionInvertedForModel(iterCur) == isDistortionInvertedForModel(iterCur - 1))
 				{
 					if (m_abicpre[0] > m_abic[0])
 					{

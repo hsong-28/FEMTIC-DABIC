@@ -2345,6 +2345,10 @@ void ObservedData::calcDistortionParamsUpdatedFullFromIncrements( const double* 
 
 	const double epsForDYdBeta = 0.01;
 	const AnalysisControl* const ptrAnalysisControl = AnalysisControl::getInstance();
+	// DISTORTION_SCHEDULE: zero weight on the distortion update in a held step
+	// Added by Volker Rath (DIAS) with the help of Claude Sonnet 5.5
+	// (Anthropic), 2026-11-27.
+	const double weight = ptrAnalysisControl->isDistortionHeld() ? 0.0 : 1.0;
 	if( ptrAnalysisControl->getTypeOfDistortion() == AnalysisControl::ESTIMATE_DISTORTION_MATRIX_DIFFERENCE ||
 		ptrAnalysisControl->getTypeOfDistortion() == AnalysisControl::ESTIMATE_GAINS_AND_ROTATIONS ||
 		ptrAnalysisControl->getTypeOfDistortion() == AnalysisControl::ESTIMATE_GAINS_ONLY ){
@@ -2360,11 +2364,11 @@ void ObservedData::calcDistortionParamsUpdatedFullFromIncrements( const double* 
 						// dy/dbeta = 1 / cos(beta)^2
 						const double betaPre = m_observedStationMT[i].getDistortionParamsPre(iComp);
 						const double dYdBeta = 1.0 / std::max( cos(betaPre) * cos(betaPre), epsForDYdBeta );
-						const double newY = tan(betaPre) + dYdBeta * distortionParamIncre[index];
+						const double newY = tan(betaPre) + dYdBeta * weight * distortionParamIncre[index];
 						const double newBeta = atan(newY);
 						m_observedStationMT[i].setDistortionParamsUpdatedFull( iComp, newBeta );
 					}else{
-						const double newDistortionParam = m_observedStationMT[i].getDistortionParamsPre(iComp) + distortionParamIncre[index];
+						const double newDistortionParam = m_observedStationMT[i].getDistortionParamsPre(iComp) + weight * distortionParamIncre[index];
 						m_observedStationMT[i].setDistortionParamsUpdatedFull( iComp, newDistortionParam ); 
 					}
 				}
@@ -2383,11 +2387,11 @@ void ObservedData::calcDistortionParamsUpdatedFullFromIncrements( const double* 
 						// dy/dbeta = 1 / cos(beta)^2
 						const double betaPre = m_observedStationApparentResistivityAndPhase[i].getDistortionParamsPre(iComp);
 						const double dYdBeta = 1.0 / std::max( cos(betaPre) * cos(betaPre), epsForDYdBeta );
-						const double newY = tan(betaPre) + dYdBeta * distortionParamIncre[index];
+						const double newY = tan(betaPre) + dYdBeta * weight * distortionParamIncre[index];
 						const double newBeta = atan(newY);
 						m_observedStationApparentResistivityAndPhase[i].setDistortionParamsUpdatedFull( iComp, newBeta ); 
 					}else{
-						const double newDistortionParam = m_observedStationApparentResistivityAndPhase[i].getDistortionParamsPre(iComp) + distortionParamIncre[index];
+						const double newDistortionParam = m_observedStationApparentResistivityAndPhase[i].getDistortionParamsPre(iComp) + weight * distortionParamIncre[index];
 						m_observedStationApparentResistivityAndPhase[i].setDistortionParamsUpdatedFull( iComp, newDistortionParam ); 
 					}
 				}

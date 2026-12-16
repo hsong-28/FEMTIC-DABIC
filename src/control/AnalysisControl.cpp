@@ -262,6 +262,8 @@ void runProductionAppraisalSummaryIfRequested(
 const char* inversionMethodLabel(const int inversionMethod){
 
 	switch( inversionMethod ){
+	case Inversion::ZERO_RUN:
+		return "zero run (read and check all input files only; no forward calculation or inversion)";
 	case Inversion::GAUSS_NEWTON_MODEL_SPECE:
 		return "Gauss-Newton model-space inversion";
 	case Inversion::GAUSS_NEWTON_DATA_SPECE:
@@ -720,7 +722,13 @@ AnalysisControl::~AnalysisControl()
 
 	if (m_ptrInversion != NULL)
 	{
-		m_ptrInversion->deleteOutOfCoreFileAll();
+		// Zero run (2026-11-27): this destructor also runs when a failed input
+		// check calls exit(1). No out-of-core files were created then, and the
+		// frequency list may not exist yet, so the clean-up is skipped.
+		if (!isZeroRun())
+		{
+			m_ptrInversion->deleteOutOfCoreFileAll();
+		}
 		delete m_ptrInversion;
 		m_ptrInversion = NULL;
 	}
@@ -742,6 +750,175 @@ AnalysisControl::~AnalysisControl()
 		delete[] m_residualVectorThisPE;
 		m_residualVectorThisPE = NULL;
 	}
+}
+
+//-------------------------------------------------------------------------
+// Zero run (INV_METHOD = -1) support. Added 2026-11-10 by Volker Rath
+// (DIAS) with the help of Claude Sonnet 5.5 (Anthropic).
+//-------------------------------------------------------------------------
+namespace {
+
+// Name of an input file exactly as the corresponding reader resolves it
+// (inputfiles.dat remapping and case-insensitive on-disk matching), so the
+// summary lists the file that was really opened.
+std::string zeroRunResolveInputFile(const char* const key, const std::string& defaultName)
+{
+#ifdef _INPUT_FILE_MAP
+	return InputFileMap::resolve(key, defaultName);
+#else
+	(void)key;
+	return InputFileMap::findOnDisk(defaultName);
+#endif
+}
+
+void zeroRunAddItem(std::vector<std::string>& lines, const std::string& label, const std::string& value)
+{
+	std::ostringstream os;
+	os << "  " << std::left << std::setw(28) << label << ": " << value;
+	lines.push_back(os.str());
+}
+
+const char* zeroRunMeshTypeLabel(const int typeOfMesh)
+{
+	switch (typeOfMesh)
+	{
+	case MeshData::HEXA:
+		return "hexahedral";
+	case MeshData::TETRA:
+		return "tetrahedral";
+	case MeshData::NONCONFORMING_HEXA:
+		return "non-conforming hexahedral";
+	default:
+		return "unknown";
+	}
+}
+
+} // namespace
+
+// Write the summary of a zero run to the log file (every PE) and to the
+// console (PE 0). Only plain ASCII is used.
+void AnalysisControl::outputZeroRunSummary() const
+{
+	std::vector<std::string> lines;
+	std::ostringstream os;
+
+	lines.push_back("ZERO RUN (INV_METHOD = -1): all input files were read and checked.");
+	lines.push_back("No forward calculation, inversion or result output was performed.");
+	lines.push_back("");
+	lines.push_back("Input files read:");
+
+	std::ostringstream initialBlockFile;
+	initialBlockFile << "resistivity_block_iter" << m_iterationNumInit << ".dat";
+	zeroRunAddItem(lines, "control file", zeroRunResolveInputFile("control", "control.dat"));
+	zeroRunAddItem(lines, "mesh file", zeroRunResolveInputFile("mesh", "mesh.dat"));
+	zeroRunAddItem(lines, "resistivity block file", zeroRunResolveInputFile("initial", initialBlockFile.str()));
+	zeroRunAddItem(lines, "observed data file", zeroRunResolveInputFile("observe", "observe.dat"));
+	if (m_MinNormInv)
+	{
+		zeroRunAddItem(lines, "reference model file", zeroRunResolveInputFile("referencemodel", "referencemodel.dat"));
+	}
+	if (m_CrossGradientInv)
+	{
+		zeroRunAddItem(lines, "constraining model file", "constrainingmodel.dat");
+	}
+	if (estimateDistortionMatrix())
+	{
+		std::ostringstream distortionFile;
+		distortionFile << "distortion_iter" << m_iterationNumInit << ".dat";
+		zeroRunAddItem(lines, "distortion matrix file", distortionFile.str());
+		if (m_useDistortionSchedule)
+		{
+			zeroRunAddItem(lines, "distortion schedule", describeDistortionSchedule());
+		}
+	}
+	if (m_typeOfRoughningMatrix == AnalysisControl::USER_DEFINED_ROUGHNING)
+	{
+		zeroRunAddItem(lines, "roughening matrix file", "roughening_matrix.dat");
+	}
+
+	lines.push_back("");
+	lines.push_back("Problem size:");
+	const MeshData* const ptrMeshData = getPointerOfMeshData();
+	os.str("");
+	os << zeroRunMeshTypeLabel(m_typeOfMesh) << ", " << ptrMeshData->getNumNodeTotal() << " nodes, "
+	   << ptrMeshData->getNumElemTotal() << " elements";
+	zeroRunAddItem(lines, "mesh", os.str());
+	const ResistivityBlock* const ptrResistivityBlock = ResistivityBlock::getInstance();
+	os.str("");
+	os << ptrResistivityBlock->getNumResistivityBlockTotal() << " blocks, "
+	   << ptrResistivityBlock->getNumResistivityBlockNotFixed() << " adjustable";
+	zeroRunAddItem(lines, "resistivity blocks", os.str());
+	const ObservedData* const ptrObservedData = ObservedData::getInstance();
+	os.str("");
+	os << ptrObservedData->getTotalNumberOfStations() << " (all types)";
+	zeroRunAddItem(lines, "stations", os.str());
+	os.str("");
+	os << ptrObservedData->getTotalNumberOfDifferenetFrequencies();
+	zeroRunAddItem(lines, "different frequencies", os.str());
+
+	lines.push_back("");
+	lines.push_back("Not covered by a zero run: checks tied to a specific INV_METHOD (e.g. INV_METHOD");
+	lines.push_back("versus TYPE_OF_TRADE_OFF_PARAMETER), and anything that only fails during the");
+	lines.push_back("forward calculation or inversion itself (solver, memory, convergence).");
+
+	const std::string separator(78, '=');
+	OutputFiles::m_logFile << "#" << separator << std::endl;
+	for (std::vector<std::string>::const_iterator it = lines.begin(); it != lines.end(); ++it)
+	{
+		OutputFiles::m_logFile << (it->empty() ? "#" : "# ") << *it << std::endl;
+	}
+	OutputFiles::m_logFile << "#" << separator << std::endl;
+
+	if (getMyPE() == 0)
+	{
+		std::cout << std::endl << " " << separator << std::endl;
+		for (std::vector<std::string>::const_iterator it = lines.begin(); it != lines.end(); ++it)
+		{
+			std::cout << (it->empty() ? "" : " ") << *it << std::endl;
+		}
+		std::cout << " " << separator << std::endl;
+	}
+}
+
+//-------------------------------------------------------------------------
+// DISTORTION_SCHEDULE support.
+// Added by Volker Rath (DIAS) with the help of Claude Sonnet 5.5
+// (Anthropic), 2026-11-27.
+//-------------------------------------------------------------------------
+bool AnalysisControl::isDistortionInvertedForModel(const int iterNum) const
+{
+	if (!m_useDistortionSchedule)
+	{
+		return true;
+	}
+	return iterNum >= m_distortionScheduleStart &&
+		(iterNum - m_distortionScheduleStart) % m_distortionScheduleInterval == 0;
+}
+
+bool AnalysisControl::isDistortionHeld() const
+{
+	return !isDistortionInvertedForModel(m_iterationNumCurrent + 1);
+}
+
+std::string AnalysisControl::describeDistortionSchedule() const
+{
+	std::ostringstream os;
+	os << "first iteration " << m_distortionScheduleStart << ", interval "
+	   << m_distortionScheduleInterval << "; inverted in this run at iteration(s):";
+	bool any = false;
+	for (int iterNum = m_iterationNumInit + 1; iterNum <= m_iterationNumMax; ++iterNum)
+	{
+		if (isDistortionInvertedForModel(iterNum))
+		{
+			os << " " << iterNum;
+			any = true;
+		}
+	}
+	if (!any)
+	{
+		os << " NONE (check DISTORTION_SCHEDULE against ITERATION)";
+	}
+	return os.str();
 }
 
 void AnalysisControl::run()
@@ -766,12 +943,19 @@ void AnalysisControl::run()
 		FemticDabicRunSummary::outputStartupConsole(std::cout, startupSummary);
 	}
 
+	// Zero run (INV_METHOD = -1): only known after control.dat has been read
+	// below. When set, all input files are read and checked, but nothing is
+	// computed and no result file is written (added 2026-11-10 by Volker
+	// Rath (DIAS) with the help of Claude Sonnet 5.5 (Anthropic)).
+	bool zeroRun = false;
+
 	//---------------------------------------------------
 	//--- Read analysis control data from control.dat ---
 	//---------------------------------------------------
 
 	OutputFiles::m_logFile << "# Read analysis control data from control.dat." << outputElapsedTime() << std::endl;
 	inputControlData();
+	zeroRun = isZeroRun();
 	int iterInit = m_iterationNumInit;
 	const FemticDabicRunSummary::RunConfigurationSummary runConfigurationSummary = {
 		m_iterationNumInit,
@@ -813,6 +997,13 @@ void AnalysisControl::run()
 
 	switch (getInversionMethod())
 	{
+	case Inversion::ZERO_RUN:
+		// No inversion is ever executed in a zero run. A plain data-space
+		// object is created only because outputNumberOfModel() below and
+		// the common clean-up at the end of run() expect a valid
+		// m_ptrInversion.
+		m_ptrInversion = new InversionGaussNewtonDataSpace();
+		break;
 	case Inversion::GAUSS_NEWTON_MODEL_SPECE:
 		m_ptrInversion = new InversionGaussNewtonModelSpace();
 		break;
@@ -915,8 +1106,8 @@ void AnalysisControl::run()
 	//--- Output information of locations of observed stations to vtk file ---
 	//------------------------------------------------------------------------
 	OutputFiles *const ptrOutputFiles = OutputFiles::getInstance();
-	if (myProcessID == 0)
-	{ // If this PE number is zero
+	if (myProcessID == 0 && !zeroRun)
+	{ // If this PE number is zero (and this is not a zero run, which writes no result files)
 		ptrOutputFiles->openVTKFileForObservedStation();
 		pObservedData->outputLocationsOfObservedStationsToVtk();
 	}
@@ -946,10 +1137,20 @@ void AnalysisControl::run()
 	// 	pResistivityBlock->calcCrossGradientMatrix();
 	// }
 
+	//-----------------------------------------------------------------
+	//--- Zero run (INV_METHOD = -1): all input files have been read ---
+	//--- and checked at this point. Report, then skip every output  ---
+	//--- and the whole iteration loop below.                        ---
+	//-----------------------------------------------------------------
+	if (zeroRun)
+	{
+		outputZeroRunSummary();
+	}
+
 	//-------------------------------------------
 	//--- Output geometory file and case file ---
 	//-------------------------------------------
-	if (!m_outputParametersForVis.empty() && writeBinaryFormat() && myProcessID == 0)
+	if (!m_outputParametersForVis.empty() && writeBinaryFormat() && myProcessID == 0 && !zeroRun)
 	{ // Write to BINARY file
 		ptrOutputFiles->outputCaseFile();
 		getPointerOfMeshData()->outputMeshDataToBinary();
@@ -959,13 +1160,14 @@ void AnalysisControl::run()
 	//---------------------
 	//--- Open cnv file ---
 	//---------------------
-	if (myProcessID == 0)
+	if (myProcessID == 0 && !zeroRun)
 	{
 		ptrOutputFiles->openCnvFile(iterInit);
 	}
 	AnalysisControl::ConvergenceBehaviors convergenceFlag = AnalysisControl::DURING_RETRIALS;
 
-	for (int iter = m_iterationNumInit; iter <= m_iterationNumMax; ++iter)
+	// "!zeroRun &&": a zero run never enters the iteration loop.
+	for (int iter = m_iterationNumInit; !zeroRun && iter <= m_iterationNumMax; ++iter)
 	{
 
 		m_iterationNumCurrent = iter;
@@ -1400,6 +1602,19 @@ void AnalysisControl::run()
 		ptrResistivityBlock->copyResistivityValuesNotFixedCurToPre(); //
 		ptrObservedData->copyDistortionParamsCurToPre();
 
+		if (m_useDistortionSchedule)
+		{
+			std::ostringstream message;
+			message << "# DISTORTION_SCHEDULE : distortion parameters are "
+					<< (isDistortionHeld() ? "held fixed" : "inverted")
+					<< " in this step (model of iteration " << iter + 1 << ").";
+			OutputFiles::m_logFile << message.str() << std::endl;
+			if (myProcessID == 0)
+			{
+				std::cout << " " << message.str() << std::endl;
+			}
+		}
+
 		if (useDifferenceFilter())
 		{
 			const int maxIter = getMaxIterationIRWLSForLpOptimization();
@@ -1478,7 +1693,9 @@ void AnalysisControl::run()
 							}
 							if (m_iterationNumCurrent > m_iterationNumInit)
 							{
-								if (m_abic[0] < m_abicpre[0] && m_abic[1] < m_abicpre[1])
+								if ((m_abic[0] < m_abicpre[0] ||
+									 isDistortionInvertedForModel(m_iterationNumCurrent + 1) != isDistortionInvertedForModel(m_iterationNumCurrent)) &&
+									m_abic[1] < m_abicpre[1])
 								{
 									break;
 								}
@@ -1573,7 +1790,9 @@ void AnalysisControl::run()
 
 							if (m_iterationNumCurrent > m_iterationNumInit)
 							{
-								if (m_abic[0] < m_abicpre[0] && m_abic[1] < m_abicpre[1])
+								if ((m_abic[0] < m_abicpre[0] ||
+									 isDistortionInvertedForModel(m_iterationNumCurrent + 1) != isDistortionInvertedForModel(m_iterationNumCurrent)) &&
+									m_abic[1] < m_abicpre[1])
 								{
 									break;
 								}
@@ -1811,7 +2030,9 @@ void AnalysisControl::run()
 						}
 						if (m_iterationNumCurrent > m_iterationNumInit)
 						{
-							if (m_abic[0] < m_abicpre[0] && m_abic[1] < m_abicpre[1])
+							if ((m_abic[0] < m_abicpre[0] ||
+								 isDistortionInvertedForModel(m_iterationNumCurrent + 1) != isDistortionInvertedForModel(m_iterationNumCurrent)) &&
+								m_abic[1] < m_abicpre[1])
 							{
 								break;
 							}
@@ -1908,7 +2129,9 @@ void AnalysisControl::run()
 
 						if (m_iterationNumCurrent > m_iterationNumInit)
 						{
-							if (m_abic[0] < m_abicpre[0] && m_abic[1] < m_abicpre[1])
+							if ((m_abic[0] < m_abicpre[0] ||
+								 isDistortionInvertedForModel(m_iterationNumCurrent + 1) != isDistortionInvertedForModel(m_iterationNumCurrent)) &&
+								m_abic[1] < m_abicpre[1])
 							{
 								break;
 							}
@@ -2110,7 +2333,11 @@ void AnalysisControl::run()
 
 	if (m_ptrInversion != NULL)
 	{
-		m_ptrInversion->deleteOutOfCoreFileAll();
+		if (!zeroRun)
+		{
+			// A zero run must not delete or write result files (the log file is kept).
+			m_ptrInversion->deleteOutOfCoreFileAll();
+		}
 		delete m_ptrInversion;
 		m_ptrInversion = NULL;
 	}
@@ -2396,6 +2623,28 @@ void AnalysisControl::inputControlData()
 		const int paramID = AnalysisControl::STEP_LENGTH;
 		ControlKeywords::ensureNotAlreadyRead(hasAlreadyRead, paramID, "STEP_LENGTH");
 		inFile >> m_stepLengthDampingFactorCur >> m_stepLengthDampingFactorMin >> m_stepLengthDampingFactorMax >> m_numOfIterIncreaseStepLength >> m_factorDecreasingStepLength >> m_factorIncreasingStepLength;
+		hasAlreadyRead[paramID] = true;
+	}
+	// DISTORTION_SCHEDULE <N> <K> (2026-11-27). It has to be read before
+	// DISTORTION: a keyword is recognised by its first characters, and
+	// "DISTORTION" is the beginning of "DISTORTION_SCHEDULE".
+	if (seekKeyword("DISTORTION_SCHEDULE", 19))
+	{
+
+		const int paramID = AnalysisControl::DISTORTION_SCHEDULE;
+		ControlKeywords::ensureNotAlreadyRead(hasAlreadyRead, paramID, "DISTORTION_SCHEDULE");
+		inFile >> m_distortionScheduleStart >> m_distortionScheduleInterval;
+		if (inFile.fail() || m_distortionScheduleStart < 1 || m_distortionScheduleInterval < 1)
+		{
+			OutputFiles::m_logFile << "Error : DISTORTION_SCHEDULE needs two positive integers : first iteration and interval." << std::endl;
+			exit(1);
+		}
+		if (seekKeyword("DISTORTION_SCHEDULE", 19))
+		{
+			OutputFiles::m_logFile << "Error : Already read the data from control.dat !! : DISTORTION_SCHEDULE" << std::endl;
+			exit(1);
+		}
+		m_useDistortionSchedule = true;
 		hasAlreadyRead[paramID] = true;
 	}
 	if (seekKeyword("DISTORTION", 10))
@@ -2894,7 +3143,8 @@ void AnalysisControl::inputControlData()
 		const int paramID = AnalysisControl::INV_METHOD;
 		ControlKeywords::ensureNotAlreadyRead(hasAlreadyRead, paramID, "INV_METHOD");
 		inFile >> m_inversionMethod;
-		if (m_inversionMethod != Inversion::GAUSS_NEWTON_DATA_SPECE &&
+		if (m_inversionMethod != Inversion::ZERO_RUN &&
+			m_inversionMethod != Inversion::GAUSS_NEWTON_DATA_SPECE &&
 			m_inversionMethod != Inversion::GAUSS_NEWTON_MODEL_SPECE &&
 			m_inversionMethod != Inversion::ABIC_DATA_SPECE &&
 			m_inversionMethod != Inversion::OCCAM_DATA_SPECE &&
@@ -2914,6 +3164,16 @@ void AnalysisControl::inputControlData()
 		{
 			m_OCCAMinversion = true;
 		}
+		if (m_inversionMethod == Inversion::ZERO_RUN)
+		{
+			// Zero run (added 2026-11-10 by Volker Rath (DIAS) with the help
+			// of Claude Sonnet 5.5 (Anthropic)): every input file is read and
+			// checked, then run() stops before any forward calculation,
+			// inversion or result output. Checks that compare INV_METHOD with
+			// TYPE_OF_TRADE_OFF_PARAMETER and similar method-specific
+			// settings are skipped below, since no inversion method is chosen.
+			OutputFiles::m_logFile << "# INV_METHOD = -1 : zero run. Only the input files are read and checked." << std::endl;
+		}
 		hasAlreadyRead[paramID] = true;
 	}
 	if (seekKeyword("RUN_INEXACT_LINE_SEARCH", 23))
@@ -2924,7 +3184,9 @@ void AnalysisControl::inputControlData()
 			OutputFiles::m_logFile << "Error : RUN_INEXACT_LINE_SEARCH requires INV_METHOD in control.dat." << std::endl;
 			exit(1);
 		}
-		if (!m_ABICinversion)
+		// Zero run (2026-11-27): the keyword is read and checked, but it is not
+		// tied to an inversion method, so a control file can be tested as it is.
+		if (!m_ABICinversion && !isZeroRun())
 		{
 			OutputFiles::m_logFile << "Error : You must select ABIC inversion while define RUN_INEXACT_LINE_SEARCH" << std::endl;
 			exit(1);
@@ -2964,7 +3226,9 @@ void AnalysisControl::inputControlData()
 				<< std::endl;
 			exit(1);
 		}
-		if (!m_ABICinversion)
+		// Zero run (2026-11-27): the keyword is read and checked, but it is not
+		// tied to an inversion method, so a control file can be tested as it is.
+		if (!m_ABICinversion && !isZeroRun())
 		{
 			OutputFiles::m_logFile
 				<< "Error : ABIC_SEARCH_MODE is available only for ABIC inversion."
@@ -3009,7 +3273,9 @@ void AnalysisControl::inputControlData()
 			OutputFiles::m_logFile << "Error : RUN_INEXACT_OCCAM_LINE_SEARCH requires INV_METHOD in control.dat." << std::endl;
 			exit(1);
 		}
-		if (!m_OCCAMinversion)
+		// Zero run (2026-11-27): the keyword is read and checked, but it is not
+		// tied to an inversion method, so a control file can be tested as it is.
+		if (!m_OCCAMinversion && !isZeroRun())
 		{
 			OutputFiles::m_logFile << "Error : You must select OCCAM inversion while defining RUN_INEXACT_OCCAM_LINE_SEARCH" << std::endl;
 			exit(1);
@@ -3037,7 +3303,7 @@ void AnalysisControl::inputControlData()
 			OutputFiles::m_logFile << "Error : ALPHA_COOLING requires INV_METHOD in control.dat." << std::endl;
 			exit(1);
 		}
-		if (m_inversionMethod != Inversion::DATA_FIT_COOLING_DATA_SPECE)
+		if (m_inversionMethod != Inversion::DATA_FIT_COOLING_DATA_SPECE && m_inversionMethod != Inversion::ZERO_RUN)
 		{
 			OutputFiles::m_logFile << "Error : Data-fit-bracketed cooling requires INV_METHOD 6." << std::endl;
 			exit(1);
@@ -3396,116 +3662,151 @@ void AnalysisControl::inputControlData()
 		exit(1);
 	}
 
+	if (m_useDistortionSchedule && m_typeOfDistortion == AnalysisControl::NO_DISTORTION)
+	{
+		OutputFiles::m_logFile << "Error : DISTORTION_SCHEDULE requires DISTORTION 1, 2 or 3." << std::endl;
+		exit(1);
+	}
+
+	// Model space only: with weight 0 nothing is left on the diagonal of a held parameter.
+	if (m_useDistortionSchedule && m_inversionMethod == Inversion::GAUSS_NEWTON_MODEL_SPECE)
+	{
+		const bool zeroWeight =
+			(m_typeOfDistortion == AnalysisControl::ESTIMATE_DISTORTION_MATRIX_DIFFERENCE &&
+				m_tradeOffParameterForDistortionMatrixComplexity == 0.0) ||
+			(m_typeOfDistortion == AnalysisControl::ESTIMATE_GAINS_AND_ROTATIONS &&
+				(m_tradeOffParameterForDistortionGain == 0.0 || m_tradeOffParameterForDistortionRotation == 0.0)) ||
+			(m_typeOfDistortion == AnalysisControl::ESTIMATE_GAINS_ONLY &&
+				m_tradeOffParameterForDistortionGain == 0.0);
+		for (int iterNum = m_iterationNumInit + 1; iterNum <= m_iterationNumMax; ++iterNum)
+		{
+			if (zeroWeight && !isDistortionInvertedForModel(iterNum))
+			{
+				OutputFiles::m_logFile << "Error : DISTORTION_SCHEDULE with INV_METHOD 0 needs a non-zero"
+					<< " WEIGHT_OF_DISTORTION (the normal equation is singular in held iterations)." << std::endl;
+				exit(1);
+			}
+		}
+	}
+
 	if (m_iterationNumMax > m_iterationNumInit && !hasAlreadyRead[AnalysisControl::TRADE_OFF_PARAM])
 	{
 		OutputFiles::m_logFile << "Error : Trade-off parameter must be specified for inversion !!" << std::endl;
 		exit(1);
 	}
-	if (m_inversionMethod == Inversion::DATA_FIT_COOLING_DATA_SPECE &&
-		m_typeOfTradeOffParam != AnalysisControl::TO_DATA_FIT_COOLING)
+	// Zero run (INV_METHOD = -1, added 2026-11-10 by Volker Rath (DIAS) with
+	// the help of Claude Sonnet 5.5 (Anthropic)): no inversion method is
+	// selected, so the consistency checks between INV_METHOD and
+	// TYPE_OF_TRADE_OFF_PARAMETER / ALPHA_COOLING / DIFF_FILTER below do not
+	// apply and are skipped. Every other control.dat check still runs.
+	if (!isZeroRun())
 	{
-		OutputFiles::m_logFile
-			<< "Error : INV_METHOD 6 requires TYPE_OF_TRADE_OFF_PARAMETER 5."
-			<< std::endl;
-		exit(1);
-	}
-	if (m_typeOfTradeOffParam == AnalysisControl::TO_DATA_FIT_COOLING &&
-		m_inversionMethod != Inversion::DATA_FIT_COOLING_DATA_SPECE)
-	{
-		OutputFiles::m_logFile
-			<< "Error : Data-fit-bracketed cooling requires INV_METHOD 6."
-			<< std::endl;
-		exit(1);
-	}
-	if (m_inversionMethod == Inversion::DATA_FIT_COOLING_DATA_SPECE)
-	{
-		if (!hasAlreadyRead[AnalysisControl::ALPHA_COOLING])
-		{
-			OutputFiles::m_logFile << "Error : ALPHA_COOLING is required for INV_METHOD 6." << std::endl;
-			exit(1);
-		}
-		if (m_dataFitCoolingMinimumAlpha > m_dataFitCoolingInitialAlpha)
-		{
-			OutputFiles::m_logFile << "Error : ALPHA_COOLING minimum alpha must not exceed the initial alpha." << std::endl;
-			exit(1);
-		}
-		if (m_useDifferenceFilter && m_degreeOfLpOptimization != 2)
+		if (m_inversionMethod == Inversion::DATA_FIT_COOLING_DATA_SPECE &&
+			m_typeOfTradeOffParam != AnalysisControl::TO_DATA_FIT_COOLING)
 		{
 			OutputFiles::m_logFile
-				<< "Error : Data-fit-bracketed cooling supports Difference-filter L2 and Laplacian L2 only."
+				<< "Error : INV_METHOD 6 requires TYPE_OF_TRADE_OFF_PARAMETER 5."
 				<< std::endl;
 			exit(1);
 		}
-	}
-
-	if (m_inversionMethod == Inversion::OCCAM_DATA_SPECE &&
-		m_typeOfTradeOffParam == AnalysisControl::TO_LINEAR_LCURVE)
-	{
-		OutputFiles::m_logFile
-			<< "Error : The old linear cubic-spline L-curve control combination "
-			<< "(INV_METHOD 3, TYPE_OF_TRADE_OFF_PARAMETER 3) has been migrated."
-			<< " Use INV_METHOD " << Inversion::LINEAR_LCURVE_DATA_SPECE
-			<< " and TYPE_OF_TRADE_OFF_PARAMETER " << AnalysisControl::TO_LINEAR_LCURVE
-			<< "." << std::endl;
-		exit(1);
-	}
-	if (m_inversionMethod == Inversion::LINEAR_LCURVE_DATA_SPECE &&
-		m_typeOfTradeOffParam == AnalysisControl::TO_OCCAM_LS)
-	{
-		OutputFiles::m_logFile
-			<< "Error : The old OCCAM control combination "
-			<< "(INV_METHOD 4, TYPE_OF_TRADE_OFF_PARAMETER 2) has been migrated."
-			<< " Use INV_METHOD " << Inversion::OCCAM_DATA_SPECE
-			<< " and TYPE_OF_TRADE_OFF_PARAMETER " << AnalysisControl::TO_OCCAM_LS
-			<< "." << std::endl;
-		exit(1);
-	}
-	if (m_typeOfTradeOffParam == AnalysisControl::TO_OCCAM_LS &&
-		m_inversionMethod != Inversion::OCCAM_DATA_SPECE)
-	{
-		OutputFiles::m_logFile
-			<< "Error : OCCAM line search requires INV_METHOD "
-			<< Inversion::OCCAM_DATA_SPECE << "." << std::endl;
-		exit(1);
-	}
-	if (m_typeOfTradeOffParam == AnalysisControl::TO_LINEAR_LCURVE &&
-		m_inversionMethod != Inversion::LINEAR_LCURVE_DATA_SPECE)
-	{
-		OutputFiles::m_logFile << "Error : Linear cubic-spline L-curve selection requires INV_METHOD "
-			<< Inversion::LINEAR_LCURVE_DATA_SPECE << "." << std::endl;
-		exit(1);
-	}
-	if (m_typeOfTradeOffParam == AnalysisControl::TO_NONLINEAR_LCURVE &&
-		m_inversionMethod != Inversion::NONLINEAR_LCURVE_DATA_SPECE)
-	{
-		OutputFiles::m_logFile << "Error : Nonlinear cubic-spline L-curve selection requires INV_METHOD "
-			<< Inversion::NONLINEAR_LCURVE_DATA_SPECE << "." << std::endl;
-		exit(1);
-	}
-	if (m_inversionMethod == Inversion::LINEAR_LCURVE_DATA_SPECE &&
-		m_typeOfTradeOffParam != AnalysisControl::TO_LINEAR_LCURVE)
-	{
-		OutputFiles::m_logFile << "Error : INV_METHOD " << Inversion::LINEAR_LCURVE_DATA_SPECE
-			<< " requires TYPE_OF_TRADE_OFF_PARAMETER "
-			<< AnalysisControl::TO_LINEAR_LCURVE << "." << std::endl;
-		exit(1);
-	}
-	if (m_inversionMethod == Inversion::NONLINEAR_LCURVE_DATA_SPECE &&
-		m_typeOfTradeOffParam != AnalysisControl::TO_NONLINEAR_LCURVE)
-	{
-		OutputFiles::m_logFile << "Error : INV_METHOD " << Inversion::NONLINEAR_LCURVE_DATA_SPECE
-			<< " requires TYPE_OF_TRADE_OFF_PARAMETER "
-			<< AnalysisControl::TO_NONLINEAR_LCURVE << "." << std::endl;
-		exit(1);
-	}
-	if (m_inversionMethod == Inversion::OCCAM_DATA_SPECE)
-	{
-		if (m_typeOfTradeOffParam != AnalysisControl::TO_OCCAM_LS)
+		if (m_typeOfTradeOffParam == AnalysisControl::TO_DATA_FIT_COOLING &&
+			m_inversionMethod != Inversion::DATA_FIT_COOLING_DATA_SPECE)
 		{
-			OutputFiles::m_logFile << "Error : INV_METHOD " << Inversion::OCCAM_DATA_SPECE
-				<< " requires TYPE_OF_TRADE_OFF_PARAMETER "
-				<< AnalysisControl::TO_OCCAM_LS << "." << std::endl;
+			OutputFiles::m_logFile
+				<< "Error : Data-fit-bracketed cooling requires INV_METHOD 6."
+				<< std::endl;
 			exit(1);
+		}
+		if (m_inversionMethod == Inversion::DATA_FIT_COOLING_DATA_SPECE)
+		{
+			if (!hasAlreadyRead[AnalysisControl::ALPHA_COOLING])
+			{
+				OutputFiles::m_logFile << "Error : ALPHA_COOLING is required for INV_METHOD 6." << std::endl;
+				exit(1);
+			}
+			if (m_dataFitCoolingMinimumAlpha > m_dataFitCoolingInitialAlpha)
+			{
+				OutputFiles::m_logFile << "Error : ALPHA_COOLING minimum alpha must not exceed the initial alpha." << std::endl;
+				exit(1);
+			}
+			if (m_useDifferenceFilter && m_degreeOfLpOptimization != 2)
+			{
+				OutputFiles::m_logFile
+					<< "Error : Data-fit-bracketed cooling supports Difference-filter L2 and Laplacian L2 only."
+					<< std::endl;
+				exit(1);
+			}
+		}
+
+		if (m_inversionMethod == Inversion::OCCAM_DATA_SPECE &&
+			m_typeOfTradeOffParam == AnalysisControl::TO_LINEAR_LCURVE)
+		{
+			OutputFiles::m_logFile
+				<< "Error : The old linear cubic-spline L-curve control combination "
+				<< "(INV_METHOD 3, TYPE_OF_TRADE_OFF_PARAMETER 3) has been migrated."
+				<< " Use INV_METHOD " << Inversion::LINEAR_LCURVE_DATA_SPECE
+				<< " and TYPE_OF_TRADE_OFF_PARAMETER " << AnalysisControl::TO_LINEAR_LCURVE
+				<< "." << std::endl;
+			exit(1);
+		}
+		if (m_inversionMethod == Inversion::LINEAR_LCURVE_DATA_SPECE &&
+			m_typeOfTradeOffParam == AnalysisControl::TO_OCCAM_LS)
+		{
+			OutputFiles::m_logFile
+				<< "Error : The old OCCAM control combination "
+				<< "(INV_METHOD 4, TYPE_OF_TRADE_OFF_PARAMETER 2) has been migrated."
+				<< " Use INV_METHOD " << Inversion::OCCAM_DATA_SPECE
+				<< " and TYPE_OF_TRADE_OFF_PARAMETER " << AnalysisControl::TO_OCCAM_LS
+				<< "." << std::endl;
+			exit(1);
+		}
+		if (m_typeOfTradeOffParam == AnalysisControl::TO_OCCAM_LS &&
+			m_inversionMethod != Inversion::OCCAM_DATA_SPECE)
+		{
+			OutputFiles::m_logFile
+				<< "Error : OCCAM line search requires INV_METHOD "
+				<< Inversion::OCCAM_DATA_SPECE << "." << std::endl;
+			exit(1);
+		}
+		if (m_typeOfTradeOffParam == AnalysisControl::TO_LINEAR_LCURVE &&
+			m_inversionMethod != Inversion::LINEAR_LCURVE_DATA_SPECE)
+		{
+			OutputFiles::m_logFile << "Error : Linear cubic-spline L-curve selection requires INV_METHOD "
+				<< Inversion::LINEAR_LCURVE_DATA_SPECE << "." << std::endl;
+			exit(1);
+		}
+		if (m_typeOfTradeOffParam == AnalysisControl::TO_NONLINEAR_LCURVE &&
+			m_inversionMethod != Inversion::NONLINEAR_LCURVE_DATA_SPECE)
+		{
+			OutputFiles::m_logFile << "Error : Nonlinear cubic-spline L-curve selection requires INV_METHOD "
+				<< Inversion::NONLINEAR_LCURVE_DATA_SPECE << "." << std::endl;
+			exit(1);
+		}
+		if (m_inversionMethod == Inversion::LINEAR_LCURVE_DATA_SPECE &&
+			m_typeOfTradeOffParam != AnalysisControl::TO_LINEAR_LCURVE)
+		{
+			OutputFiles::m_logFile << "Error : INV_METHOD " << Inversion::LINEAR_LCURVE_DATA_SPECE
+				<< " requires TYPE_OF_TRADE_OFF_PARAMETER "
+				<< AnalysisControl::TO_LINEAR_LCURVE << "." << std::endl;
+			exit(1);
+		}
+		if (m_inversionMethod == Inversion::NONLINEAR_LCURVE_DATA_SPECE &&
+			m_typeOfTradeOffParam != AnalysisControl::TO_NONLINEAR_LCURVE)
+		{
+			OutputFiles::m_logFile << "Error : INV_METHOD " << Inversion::NONLINEAR_LCURVE_DATA_SPECE
+				<< " requires TYPE_OF_TRADE_OFF_PARAMETER "
+				<< AnalysisControl::TO_NONLINEAR_LCURVE << "." << std::endl;
+			exit(1);
+		}
+		if (m_inversionMethod == Inversion::OCCAM_DATA_SPECE)
+		{
+			if (m_typeOfTradeOffParam != AnalysisControl::TO_OCCAM_LS)
+			{
+				OutputFiles::m_logFile << "Error : INV_METHOD " << Inversion::OCCAM_DATA_SPECE
+					<< " requires TYPE_OF_TRADE_OFF_PARAMETER "
+					<< AnalysisControl::TO_OCCAM_LS << "." << std::endl;
+				exit(1);
+			}
 		}
 	}
 	if (isAppraisalEnabled())
@@ -3873,6 +4174,9 @@ void AnalysisControl::inputControlData()
 	OutputFiles::m_logFile << "# Method of inversion : ";
 	switch (getInversionMethod())
 	{
+	case Inversion::ZERO_RUN:
+		OutputFiles::m_logFile << "None (zero run: input files are read and checked only)" << std::endl;
+		break;
 	case Inversion::GAUSS_NEWTON_MODEL_SPECE:
 		OutputFiles::m_logFile << "Gauss-newton method (Model space)" << std::endl;
 		break;
@@ -3928,6 +4232,11 @@ void AnalysisControl::inputControlData()
 	else
 	{
 		OutputFiles::m_logFile << "# Distortion matrices are NOT estimated as model parameters." << std::endl;
+	}
+
+	if (m_useDistortionSchedule)
+	{
+		OutputFiles::m_logFile << "# DISTORTION_SCHEDULE : " << describeDistortionSchedule() << " ." << std::endl;
 	}
 
 	if (m_typeOfRoughningMatrix == AnalysisControl::USE_ELEMENTS_SHARE_FACES)

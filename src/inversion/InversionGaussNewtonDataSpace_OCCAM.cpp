@@ -985,6 +985,12 @@ void InversionGaussNewtonDataSpace_OCCAM::inversionCalculation( const bool write
 		ptrResistivityBlock->calctResistivityUpdatedFullFromLog10ResistivityIncres(resultVector);
 		ptrResistivityBlock->updateResistivityValues();
 
+		// Update distortion parameters, as the other data-space solvers do.
+		// Added by Volker Rath (DIAS) with the help of Claude Sonnet 5.5 (Anthropic), 2026-11-27
+		ptrObservedData->calcDistortionParamsUpdatedFullFromIncrements(
+			&resultVector[ptrResistivityBlock->getNumResistivityBlockNotFixed()]);
+		ptrObservedData->updateDistortionParams();
+
 		delete[] resultVector;
 
 		//=================================================================

@@ -27,6 +27,7 @@
 // SOFTWARE.
 //-------------------------------------------------------------------------------------------------------
 #include "Inversion.h"
+#include <algorithm>
 #include <limits>
 #include <new>
 #include "ObservedData.h"
@@ -184,6 +185,20 @@ void Inversion::calculateSensitivityMatrix( const int freqIDAmongThisPE, const d
 
 	OutputFiles::m_logFile << "# Calculate sensitivity matrix of frequency " << freq << "[Hz]." << ptrAnalysisControl->outputElapsedTime() << std::endl;
 	ptrObservedData->calculateSensitivityMatrix( m_derivativesOfEMField[0], m_derivativesOfEMField[1], freq, numModel, sensitivityMatrix );
+
+	// DISTORTION_SCHEDULE: in a step that holds the distortion fixed, its
+	// columns get zero weight. The distortion weights of the roughness matrix
+	// are not coupled to resistivity, so the resistivity update is the one
+	// obtained without distortion unknowns.
+	// Added by Volker Rath (DIAS) with the help of Claude Sonnet 5.5
+	// (Anthropic), 2026-11-27.
+	if( ptrAnalysisControl->isDistortionHeld() ){
+		const int numBlockNotFixed = ptrResistivityBlock->getNumResistivityBlockNotFixed();
+		for( long long idat = 0; idat < numDataThisPE; ++idat ){
+			double* const row = sensitivityMatrix + idat * numModel;
+			std::fill( row + numBlockNotFixed, row + numModel, 0.0 );
+		}
+	}
 	
 	// Release memory of derivatives of EM field
 	for( int i = 0; i < 2; ++i ){

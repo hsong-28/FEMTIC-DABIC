@@ -354,6 +354,13 @@ int AnalysisControl::getInversionMethod() const
 	return m_inversionMethod;
 }
 
+// Get flag specifing whether this is a zero run (INV_METHOD = -1):
+// read and check all input files only. Added 2026-11-10.
+bool AnalysisControl::isZeroRun() const
+{
+	return m_inversionMethod == Inversion::ZERO_RUN;
+}
+
 // Get flag specifing whether observation point is moved to the horizontal center of the element including it
 int AnalysisControl::getIsObsLocMovedToCenter() const
 {

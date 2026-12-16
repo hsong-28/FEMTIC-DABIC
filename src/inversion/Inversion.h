@@ -42,6 +42,11 @@ class Inversion{
 
 public:
 	enum InversionMethod{
+		// Zero run (INV_METHOD = -1 in control.dat): read and check ALL input
+		// files, then stop. No forward calculation, no inversion and no result
+		// output is performed. Added by Volker Rath (DIAS) with the help of
+		// Claude Sonnet 5.5 (Anthropic), 2026-11-10.
+		ZERO_RUN = -1,
 		GAUSS_NEWTON_MODEL_SPECE = 0,
 		GAUSS_NEWTON_DATA_SPECE = 1,
 		ABIC_DATA_SPECE = 2,
