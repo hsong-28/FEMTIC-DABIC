@@ -120,6 +120,9 @@ public:
 	// Calculate data vector of this PE
 	void calculateResidualVectorOfDataThisPE( double* const vector ) const;
 
+	// Calculate residual vector of one frequency, written from vector[offset] on
+	void calculateResidualVectorOfOneFrequency( const int ifreq, const int offset, double* const vector ) const;
+
 	// Get number of interpolator vectors
 	int getNumInterpolatorVectors() const;
 

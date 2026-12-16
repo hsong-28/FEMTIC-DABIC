@@ -1491,6 +1491,17 @@ void AnalysisControl::run()
 			sensReducedForOutput = m_ptrInversion->getSensitivityScalarValuesReduced();
 		}
 
+#ifdef _HDF5_OUT
+		// Data-misfit gradient for results_iterN.h5: a collective reduction
+		// like the one above, so it is done here, on every PE.
+		// Added by Volker Rath (DIAS) with the help of Claude Sonnet 5.5
+		// (Anthropic), 2026-12-16.
+		std::vector<double> misfitGradient;
+		if( isHDF5ResultsActive() && iter > m_iterationNumInit && doesCalculateSensitivity(iter) ){
+			misfitGradient = m_ptrInversion->getDataMisfitGradientReduced();
+		}
+#endif // _HDF5_OUT
+
 		if (myProcessID == 0 && iter > m_iterationNumInit)
 		{ // If this PE number is zero and iteration number is not the first one
 			pResistivityBlock->outputResisitivityBlock(iter);
@@ -1518,7 +1529,9 @@ void AnalysisControl::run()
 			// distortion_iterN.dat separately/unchanged; outputResultsToHDF5()
 			// additionally embeds the same numbers in /distortion.
 			if( isHDF5ResultsActive() ){
-				outputResultsToHDF5( iter, sensReducedForOutput, calcRowsAll );
+				outputResultsToHDF5( iter, sensReducedForOutput,
+				                     misfitGradient.empty() ? NULL : misfitGradient.data(),
+				                     calcRowsAll );
 			}
 
 #endif // _HDF5_OUT

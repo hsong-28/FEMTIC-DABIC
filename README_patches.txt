@@ -14,6 +14,20 @@ HOW TO APPLY  (in the directory that contains src/)
 
 PATCHES
 --------------------------------------------------------------------------------
+femtic-dabic_misfit_gradient_2026-12-16.patch                 NEW
+  Adds /model/gradient/raw and /model/gradient/volume_normalised to
+  results_iterN.h5: |dPhi_d/dlog10(rho)| per block, data misfit only.
+  Files    inversion/Inversion.{h,cpp}, control/AnalysisControl.cpp,
+           io/OutputHDF5.{h,cpp}, data/ObservedData.{h,cpp},
+           python/femtic_hdf5_readers.py, README_hdf5.md,
+           python/README_femtic_hdf5_readers.md
+  Originals orig/v2.7_*_pre_gradient.*
+  Applies to the FEMTIC-DABIC v2.7.1 sources uploaded on 2026-12-16.
+  Build with HDF5_OUT=yes and set ACTIVATE_HDF5_RESULTS as before.
+  Tests and their limits: README_hdf5.md, section "2026-12-16".
+  Prepared by Claude Sonnet 5.5 (Anthropic) for Volker Rath (DIAS).
+  AI-assisted code: review before production use.
+
 optional_abic_logdet_fix.patch                               NEW
   File     inversion/InversionGaussNewtonDataSpace_ABIC.cpp
   Original orig/v2.7_InversionGaussNewtonDataSpace_ABIC_pre_logdet_fix.cpp

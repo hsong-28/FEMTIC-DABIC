@@ -92,6 +92,16 @@ public:
 	// unconditionally -- see Inversion.cpp and AnalysisControl.cpp.
 	double* getSensitivityScalarValuesReduced() const;
 
+#ifdef _HDF5_OUT
+	// Gradient of the data misfit Phi_d = sum(r^2), r = (obs - cal)/SD, with
+	// respect to log10(rho) of each free resistivity block, i.e. -2 J^T r in
+	// modelID order, summed over all PEs. COLLECTIVE (MPI_Allreduce): every
+	// PE must call it. Filled only if ACTIVATE_HDF5_RESULTS is set.
+	// Added by Volker Rath (DIAS) with the help of Claude Sonnet 5.5
+	// (Anthropic), 2026-12-16.
+	std::vector<double> getDataMisfitGradientReduced() const;
+#endif // _HDF5_OUT
+
 #ifdef _HDF5_JAC
 	// Assemble the full dense Jacobian for iterNum from the out-of-core
 	// per-frequency sensitivity-matrix files (sensMatFreq<N>, written by
@@ -218,6 +228,11 @@ private:
 
 	// Sensitivity values
 	double* m_sensitivityScalarValues;
+
+#ifdef _HDF5_OUT
+	// J^T r of the free resistivity blocks, frequencies of this PE only
+	std::vector<double> m_JtrThisPE;
+#endif // _HDF5_OUT
 
 	double alphawithmaxc;
 

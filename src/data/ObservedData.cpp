@@ -1673,14 +1673,24 @@ void ObservedData::calculateResidualVectorOfDataThisPE( double* const vector ) c
 
 	for( int ifreq = 0; ifreq < nfreq; ++ifreq ){
 
-		const double freq = getValuesOfFrequenciesCalculatedByThisPE( ifreq );
-
 		if( m_numObservedDataThisPEAccumulated == NULL ){
 			OutputFiles::m_logFile << "Error : m_numObservedDataThisPEAccumulated is NULL" << std::endl;
 			exit(1);
 		}
 
-		const int offset = m_numObservedDataThisPEAccumulated[ifreq];
+		calculateResidualVectorOfOneFrequency( ifreq, m_numObservedDataThisPEAccumulated[ifreq], vector );
+
+	}
+
+}
+
+// Calculate residual vector of one frequency. The data of this frequency are
+// written from vector[offset] on. Only this frequency must have been computed.
+// Separated from the loop above by Volker Rath (DIAS) with the help of
+// Claude Sonnet 5.5 (Anthropic), 2026-12-16.
+void ObservedData::calculateResidualVectorOfOneFrequency( const int ifreq, const int offset, double* const vector ) const{
+
+		const double freq = getValuesOfFrequenciesCalculatedByThisPE( ifreq );
 
 		for ( int i = 0; i < m_numStationsMT; ++i ){
 			m_observedStationMT[i].calculateResidualVectorOfDataThisPE( freq, offset, vector );
@@ -1713,8 +1723,6 @@ void ObservedData::calculateResidualVectorOfDataThisPE( double* const vector ) c
 		for ( int i = 0; i < m_numStationsNMT2ApparentResistivityAndPhase; ++i ){
 			m_observedStationNMT2ApparentResistivityAndPhase[i].calculateResidualVectorOfDataThisPE( freq, offset, vector );
 		}
-
-	}
 
 }
 
