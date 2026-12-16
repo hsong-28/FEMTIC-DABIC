@@ -29,10 +29,9 @@
 //   /model/mesh/elem_nodes     – int[nElem][nNodesPerElem]: node IDs composing each element
 //   /model/sensitivity/raw               – double[nBlocks] (only when sensitivity was computed this iter)
 //   /model/sensitivity/volume_normalised – double[nBlocks]
-//   /model/gradient/raw                  - double[nBlocks] |dPhi_d/dlog10(rho)|,
-//                                 Phi_d = sum(((obs-cal)/SD)^2) (same iterations
-//                                 as the sensitivity; 1e-20 for fixed blocks)
-//   /model/gradient/volume_normalised    - double[nBlocks] raw / block_volume
+//   /model/gradient/raw                  - double[nBlocks] dPhi_d/dlog10(rho), signed,
+//                                 data misfit only; 0 for fixed blocks
+//                                 (only if the sensitivity is computed)
 //
 //   /data/metadata             – scalar attributes: nRows, iterNum, nMissingCalc
 //   /data/data                 – compound[nRows]: freq, datatype, site_id,

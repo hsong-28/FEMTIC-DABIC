@@ -80,12 +80,13 @@ Provenance of the data-misfit gradient fields (``gradient_*``): added
 2026-12-16 by Claude (Claude Sonnet 5.5, Anthropic) for Volker Rath (DIAS).
 AI-generated code: review before production use.
 
-Data-misfit gradient (``/model/gradient/*``, FEMTIC-DABIC only)
---------------------------------------------------------------
-``gradient_raw[k] = |dPhi_d / dm_k|`` with ``Phi_d`` the sum of squared
+Data-misfit gradient (``/model/gradient/raw``, FEMTIC-DABIC only)
+----------------------------------------------------------------
+``gradient_raw[k] = dPhi_d / dm_k`` (signed) with ``Phi_d`` the sum of squared
 normalised residuals (the Misfit column of the ``.cnv`` file) and
 ``m_k = log10(rho_k)``. Roughness, reference, cross-gradient and distortion
-penalties are not included. Present in the same results files as the
+penalties are not included. A positive value means that the misfit grows when
+rho_k is raised. Fixed blocks hold 0. Present in the same results files as the
 sensitivity; None for files from trees or versions that do not write it.
 
 Validation note: the original reader tests used an in-memory HDF5 stand-in,
@@ -246,8 +247,7 @@ class FemticModel:
     dip: np.ndarray | None = None        # degrees
     slant: np.ndarray | None = None      # degrees
     is_anisotropic: bool | None = None   # /model/metadata @anisotropic (v5 only)
-    gradient_raw: np.ndarray | None = None                 # (nBlocks,) |dPhi_d/dlog10(rho)|
-    gradient_volume_normalised: np.ndarray | None = None   # (nBlocks,) raw / block volume (m^-3)
+    gradient_raw: np.ndarray | None = None                 # (nBlocks,) dPhi_d/dlog10(rho), signed
     gradient_computed: bool = False                        # /model/gradient exists in the file
 
     @property
@@ -276,9 +276,9 @@ class FemticModel:
         s = self.sensitivity_volume_normalised if volume_normalised else self.sensitivity_raw
         return None if s is None else s[self.element_block_map]
 
-    def gradient_per_element(self, volume_normalised: bool = True) -> np.ndarray | None:
+    def gradient_per_element(self) -> np.ndarray | None:
         """Misfit gradient mapped to mesh elements via element_block_map (None if absent)."""
-        g = self.gradient_volume_normalised if volume_normalised else self.gradient_raw
+        g = self.gradient_raw
         return None if g is None else g[self.element_block_map]
 
 
@@ -348,16 +348,13 @@ def _read_model_group(g: h5py.Group, context: str, sens_fill: float | None) -> F
     sensitivity_computed = sens_raw is not None or sens_vol is not None
 
     grad_raw = g["gradient/raw"][()] if "gradient/raw" in g else None
-    grad_vol = (g["gradient/volume_normalised"][()]
-                if "gradient/volume_normalised" in g else None)
-    gradient_computed = grad_raw is not None or grad_vol is not None
+    gradient_computed = grad_raw is not None
 
     # Sensitivity and gradient are indexed by blockID over ALL blocks, exactly
     # like /model/blocks. Any other length means a writer/reader mismatch.
     for name, arr in (("sensitivity/raw", sens_raw),
                       ("sensitivity/volume_normalised", sens_vol),
-                      ("gradient/raw", grad_raw),
-                      ("gradient/volume_normalised", grad_vol)):
+                      ("gradient/raw", grad_raw)):
         if arr is not None and arr.shape != (n_blocks,):
             raise FemticHDF5SchemaError(
                 f"{context}: {name} has shape {arr.shape}, expected ({n_blocks},) "
@@ -369,7 +366,6 @@ def _read_model_group(g: h5py.Group, context: str, sens_fill: float | None) -> F
         sens_vol = np.full(n_blocks, sens_fill, dtype=float)
     if not gradient_computed and sens_fill is not None:
         grad_raw = np.full(n_blocks, sens_fill, dtype=float)
-        grad_vol = np.full(n_blocks, sens_fill, dtype=float)
 
     is_aniso = meta.get("anisotropic")
     return FemticModel(
@@ -395,7 +391,6 @@ def _read_model_group(g: h5py.Group, context: str, sens_fill: float | None) -> F
         slant=blocks["slant"] if has_tensor else None,
         is_anisotropic=None if is_aniso is None else bool(is_aniso),
         gradient_raw=grad_raw,
-        gradient_volume_normalised=grad_vol,
         gradient_computed=gradient_computed,
     )
 
@@ -407,7 +402,7 @@ def read_results_hdf5(path: str | Path, sens_fill: float | None = None) -> Femti
     sens_fill: if not None and the file has no /model/sensitivity (final
         iteration), return (nBlocks,) sensitivity arrays filled with this
         value (e.g. ``np.nan``) instead of None. The same applies to the
-        gradient arrays if /model/gradient is missing.
+        gradient array if /model/gradient is missing.
     """
     with h5py.File(path, "r") as f:
         _require(f, "model", "data/data", context=str(path))

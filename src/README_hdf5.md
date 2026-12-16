@@ -651,15 +651,14 @@ New datasets, written whenever `/model/sensitivity` is written
 (`HDF5_OUT=yes` build and `ACTIVATE_HDF5_RESULTS`; no new keyword):
 
 ```
-/model/gradient/raw                  |dPhi_d/dlog10(rho)| per block
-/model/gradient/volume_normalised    raw / block volume (m^-3)
+/model/gradient/raw                  dPhi_d/dlog10(rho) per block, signed
 ```
 
 Phi_d is the sum of squared normalised residuals. Regularisation and
 distortion terms are not included. Each rank adds J^T r of one frequency
 right after computing its Jacobian; the sum is reset at every retrial and
-reduced over all ranks with a factor -2 before writing. The absolute value is
-stored. Cost per rank: one double per free block, and one matrix-vector
+reduced over all ranks with a factor -2 before writing. The sign is kept;
+fixed blocks hold 0. Cost per rank: one double per free block, and one matrix-vector
 product per frequency.
 
 Files touched: `inversion/Inversion.h`, `inversion/Inversion.cpp`,
@@ -671,7 +670,7 @@ unchanged), `python/femtic_hdf5_readers.py` and its README.
 Tests (g++, single process, stand-ins for MPI, MKL and PARDISO; synthetic
 tetrahedral model, 20 blocks, 80 data):
 
-- Equal to |-2 J^T r| computed from `exchange.h5` to 4e-6 or better
+- Equal to -2 J^T r computed from `exchange.h5` to 4e-6 or better
   (INV_METHOD 0 to 3, after retrials, and with DISTORTION 1).
 - Central finite differences of forward runs: with free blocks next to the
   model boundaries, median difference 0.5 %, worst 12 % (small entries); with
