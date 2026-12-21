@@ -2233,7 +2233,7 @@ void AnalysisControl::run()
 					}
 					ptrResistivityBlock->copyResistivityValuesNotFixedToPWK2();
 					ptrObservedData->copyDistortionParamsCurToPWK2();
-					m_stepLengthDampingFactorCur = pow(10.0, frootABIC());
+					m_stepLengthDampingFactorCur = frootABIC();
 					if (myProcessID == 0)
 					{
 						std::cout << " # Tolerance is met (approximately) at trade-off parameter  = " << m_tradeOffParameterForResistivityValue << std::endl;
