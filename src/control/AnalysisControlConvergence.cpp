@@ -109,6 +109,29 @@ AnalysisControl::ConvergenceBehaviors AnalysisControl::adjustStepLengthDampingFa
 		{
 			objectFunctionalCur = dataMisfit;
 		}
+
+		// A restart skips the initial CNV row, but its objective still needs the distortion penalty.
+		double distortionMatrixNorm = -1.0;
+		double normOfGains = -1.0;
+		double normOfRotations = -1.0;
+		if (getTypeOfDistortion() == ESTIMATE_DISTORTION_MATRIX_DIFFERENCE)
+		{
+			distortionMatrixNorm = pObservedData->calculateSumSquareOfDistortionMatrixComplexity();
+			objectFunctionalCur += m_tradeOffParameterForDistortionMatrixComplexity * m_tradeOffParameterForDistortionMatrixComplexity * distortionMatrixNorm;
+		}
+		else if (getTypeOfDistortion() == ESTIMATE_GAINS_AND_ROTATIONS)
+		{
+			normOfGains = pObservedData->calculateSumSquareOfDistortionMatrixGains();
+			objectFunctionalCur += m_tradeOffParameterForDistortionGain * m_tradeOffParameterForDistortionGain * normOfGains;
+			normOfRotations = pObservedData->calculateSumSquareOfDistortionMatrixRotations();
+			objectFunctionalCur += m_tradeOffParameterForDistortionRotation * m_tradeOffParameterForDistortionRotation * normOfRotations;
+		}
+		else if (getTypeOfDistortion() == ESTIMATE_GAINS_ONLY)
+		{
+			normOfGains = pObservedData->calculateSumSquareOfDistortionMatrixGains();
+			objectFunctionalCur += m_tradeOffParameterForDistortionGain * m_tradeOffParameterForDistortionGain * normOfGains;
+		}
+
 		m_objPre = obj;
 		if (iterCur == getIterationNumInit() + 1)
 		{
@@ -168,10 +191,6 @@ AnalysisControl::ConvergenceBehaviors AnalysisControl::adjustStepLengthDampingFa
 			std::cout << " --------------------------------------------------- " << std::endl;
 		}
 
-		double distortionMatrixNorm = -1.0;
-		double normOfGains = -1.0;
-		double normOfRotations = -1.0;
-
 		//----------------------------------------
 		// Output convergence data to cnv file
 		//----------------------------------------
@@ -185,9 +204,6 @@ AnalysisControl::ConvergenceBehaviors AnalysisControl::adjustStepLengthDampingFa
 				{
 					if ((AnalysisControl::getInstance())->getTypeOfDistortion() == AnalysisControl::ESTIMATE_DISTORTION_MATRIX_DIFFERENCE)
 					{
-						distortionMatrixNorm = pObservedData->calculateSumSquareOfDistortionMatrixComplexity();
-						objectFunctionalCur += m_tradeOffParameterForDistortionMatrixComplexity * m_tradeOffParameterForDistortionMatrixComplexity * distortionMatrixNorm;
-
 						OutputFiles::m_cnvFile.precision(4);
 						OutputFiles::m_cnvFile << std::setw(10) << iterCur << std::setw(10) << iCutbackCur
 											   << std::setw(15) << std::scientific << m_tradeOffParameterForResistivityValuePre
@@ -206,11 +222,6 @@ AnalysisControl::ConvergenceBehaviors AnalysisControl::adjustStepLengthDampingFa
 					}
 					else if ((AnalysisControl::getInstance())->getTypeOfDistortion() == AnalysisControl::ESTIMATE_GAINS_AND_ROTATIONS)
 					{
-						normOfGains = pObservedData->calculateSumSquareOfDistortionMatrixGains();
-						objectFunctionalCur += m_tradeOffParameterForDistortionGain * m_tradeOffParameterForDistortionGain * normOfGains;
-						normOfRotations = pObservedData->calculateSumSquareOfDistortionMatrixRotations();
-						objectFunctionalCur += m_tradeOffParameterForDistortionRotation * m_tradeOffParameterForDistortionRotation * normOfRotations;
-
 						OutputFiles::m_cnvFile.precision(4);
 						OutputFiles::m_cnvFile << std::setw(10) << iterCur << std::setw(10) << iCutbackCur
 											   << std::setw(15) << std::scientific << m_tradeOffParameterForResistivityValuePre
@@ -231,9 +242,6 @@ AnalysisControl::ConvergenceBehaviors AnalysisControl::adjustStepLengthDampingFa
 					}
 					else if ((AnalysisControl::getInstance())->getTypeOfDistortion() == AnalysisControl::ESTIMATE_GAINS_ONLY)
 					{
-						normOfGains = pObservedData->calculateSumSquareOfDistortionMatrixGains();
-						objectFunctionalCur += m_tradeOffParameterForDistortionGain * m_tradeOffParameterForDistortionGain * normOfGains;
-
 						OutputFiles::m_cnvFile.precision(4);
 						OutputFiles::m_cnvFile << std::setw(10) << iterCur << std::setw(10) << iCutbackCur
 											   << std::setw(15) << std::scientific << m_tradeOffParameterForResistivityValuePre
@@ -271,9 +279,6 @@ AnalysisControl::ConvergenceBehaviors AnalysisControl::adjustStepLengthDampingFa
 				{
 					if ((AnalysisControl::getInstance())->getTypeOfDistortion() == AnalysisControl::ESTIMATE_DISTORTION_MATRIX_DIFFERENCE)
 					{
-						distortionMatrixNorm = pObservedData->calculateSumSquareOfDistortionMatrixComplexity();
-						objectFunctionalCur += m_tradeOffParameterForDistortionMatrixComplexity * m_tradeOffParameterForDistortionMatrixComplexity * distortionMatrixNorm;
-
 						OutputFiles::m_cnvFile.precision(4);
 						OutputFiles::m_cnvFile << std::setw(10) << iterCur << std::setw(10) << iCutbackCur
 											   << std::setw(15) << std::scientific << m_tradeOffParameterForResistivityValuePre
@@ -290,11 +295,6 @@ AnalysisControl::ConvergenceBehaviors AnalysisControl::adjustStepLengthDampingFa
 					}
 					else if ((AnalysisControl::getInstance())->getTypeOfDistortion() == AnalysisControl::ESTIMATE_GAINS_AND_ROTATIONS)
 					{
-						normOfGains = pObservedData->calculateSumSquareOfDistortionMatrixGains();
-						objectFunctionalCur += m_tradeOffParameterForDistortionGain * m_tradeOffParameterForDistortionGain * normOfGains;
-						normOfRotations = pObservedData->calculateSumSquareOfDistortionMatrixRotations();
-						objectFunctionalCur += m_tradeOffParameterForDistortionRotation * m_tradeOffParameterForDistortionRotation * normOfRotations;
-
 						OutputFiles::m_cnvFile.precision(4);
 						OutputFiles::m_cnvFile << std::setw(10) << iterCur << std::setw(10) << iCutbackCur
 											   << std::setw(15) << std::scientific << m_tradeOffParameterForResistivityValuePre
@@ -313,9 +313,6 @@ AnalysisControl::ConvergenceBehaviors AnalysisControl::adjustStepLengthDampingFa
 					}
 					else if ((AnalysisControl::getInstance())->getTypeOfDistortion() == AnalysisControl::ESTIMATE_GAINS_ONLY)
 					{
-						normOfGains = pObservedData->calculateSumSquareOfDistortionMatrixGains();
-						objectFunctionalCur += m_tradeOffParameterForDistortionGain * m_tradeOffParameterForDistortionGain * normOfGains;
-
 						OutputFiles::m_cnvFile.precision(4);
 						OutputFiles::m_cnvFile << std::setw(10) << iterCur << std::setw(10) << iCutbackCur
 											   << std::setw(15) << std::scientific << m_tradeOffParameterForResistivityValuePre
@@ -352,9 +349,6 @@ AnalysisControl::ConvergenceBehaviors AnalysisControl::adjustStepLengthDampingFa
 				{
 					if ((AnalysisControl::getInstance())->getTypeOfDistortion() == AnalysisControl::ESTIMATE_DISTORTION_MATRIX_DIFFERENCE)
 					{
-						distortionMatrixNorm = pObservedData->calculateSumSquareOfDistortionMatrixComplexity();
-						objectFunctionalCur += m_tradeOffParameterForDistortionMatrixComplexity * m_tradeOffParameterForDistortionMatrixComplexity * distortionMatrixNorm;
-
 						OutputFiles::m_cnvFile.precision(4);
 						OutputFiles::m_cnvFile << std::setw(10) << iterCur << std::setw(10) << iCutbackCur
 											   << std::setw(15) << std::scientific << m_tradeOffParameterForResistivityValuePre
@@ -372,11 +366,6 @@ AnalysisControl::ConvergenceBehaviors AnalysisControl::adjustStepLengthDampingFa
 					}
 					else if ((AnalysisControl::getInstance())->getTypeOfDistortion() == AnalysisControl::ESTIMATE_GAINS_AND_ROTATIONS)
 					{
-						normOfGains = pObservedData->calculateSumSquareOfDistortionMatrixGains();
-						objectFunctionalCur += m_tradeOffParameterForDistortionGain * m_tradeOffParameterForDistortionGain * normOfGains;
-						normOfRotations = pObservedData->calculateSumSquareOfDistortionMatrixRotations();
-						objectFunctionalCur += m_tradeOffParameterForDistortionRotation * m_tradeOffParameterForDistortionRotation * normOfRotations;
-
 						OutputFiles::m_cnvFile.precision(4);
 						OutputFiles::m_cnvFile << std::setw(10) << iterCur << std::setw(10) << iCutbackCur
 											   << std::setw(15) << std::scientific << m_tradeOffParameterForResistivityValuePre
@@ -396,9 +385,6 @@ AnalysisControl::ConvergenceBehaviors AnalysisControl::adjustStepLengthDampingFa
 					}
 					else if ((AnalysisControl::getInstance())->getTypeOfDistortion() == AnalysisControl::ESTIMATE_GAINS_ONLY)
 					{
-						normOfGains = pObservedData->calculateSumSquareOfDistortionMatrixGains();
-						objectFunctionalCur += m_tradeOffParameterForDistortionGain * m_tradeOffParameterForDistortionGain * normOfGains;
-
 						OutputFiles::m_cnvFile.precision(4);
 						OutputFiles::m_cnvFile << std::setw(10) << iterCur << std::setw(10) << iCutbackCur
 											   << std::setw(15) << std::scientific << m_tradeOffParameterForResistivityValuePre
@@ -434,9 +420,6 @@ AnalysisControl::ConvergenceBehaviors AnalysisControl::adjustStepLengthDampingFa
 				{
 					if ((AnalysisControl::getInstance())->getTypeOfDistortion() == AnalysisControl::ESTIMATE_DISTORTION_MATRIX_DIFFERENCE)
 					{
-						distortionMatrixNorm = pObservedData->calculateSumSquareOfDistortionMatrixComplexity();
-						objectFunctionalCur += m_tradeOffParameterForDistortionMatrixComplexity * m_tradeOffParameterForDistortionMatrixComplexity * distortionMatrixNorm;
-
 						OutputFiles::m_cnvFile.precision(4);
 						OutputFiles::m_cnvFile << std::setw(10) << iterCur << std::setw(10) << iCutbackCur
 											   << std::setw(15) << std::scientific << m_tradeOffParameterForResistivityValuePre
@@ -452,11 +435,6 @@ AnalysisControl::ConvergenceBehaviors AnalysisControl::adjustStepLengthDampingFa
 					}
 					else if ((AnalysisControl::getInstance())->getTypeOfDistortion() == AnalysisControl::ESTIMATE_GAINS_AND_ROTATIONS)
 					{
-						normOfGains = pObservedData->calculateSumSquareOfDistortionMatrixGains();
-						objectFunctionalCur += m_tradeOffParameterForDistortionGain * m_tradeOffParameterForDistortionGain * normOfGains;
-						normOfRotations = pObservedData->calculateSumSquareOfDistortionMatrixRotations();
-						objectFunctionalCur += m_tradeOffParameterForDistortionRotation * m_tradeOffParameterForDistortionRotation * normOfRotations;
-
 						OutputFiles::m_cnvFile.precision(4);
 						OutputFiles::m_cnvFile << std::setw(10) << iterCur << std::setw(10) << iCutbackCur
 											   << std::setw(15) << std::scientific << m_tradeOffParameterForResistivityValuePre
@@ -474,9 +452,6 @@ AnalysisControl::ConvergenceBehaviors AnalysisControl::adjustStepLengthDampingFa
 					}
 					else if ((AnalysisControl::getInstance())->getTypeOfDistortion() == AnalysisControl::ESTIMATE_GAINS_ONLY)
 					{
-						normOfGains = pObservedData->calculateSumSquareOfDistortionMatrixGains();
-						objectFunctionalCur += m_tradeOffParameterForDistortionGain * m_tradeOffParameterForDistortionGain * normOfGains;
-
 						OutputFiles::m_cnvFile.precision(4);
 						OutputFiles::m_cnvFile << std::setw(10) << iterCur << std::setw(10) << iCutbackCur
 											   << std::setw(15) << std::scientific << m_tradeOffParameterForResistivityValuePre
