@@ -1,10 +1,10 @@
-# FEMTIC-DABIC v2.7.1 — Modifications
+# FEMTIC-DABIC v2.7.2 — Modifications
 
 The complete release history is maintained in [CHANGELOG.md](../CHANGELOG.md).
 
 HDF5 and workflow extensions contributed by Volker Rath (DIAS).
 
-This file documents the extensions in FEMTIC-DABIC v2.7.1 (ABIC-based
+This file documents the extensions in FEMTIC-DABIC v2.7.2 (ABIC-based
 regularization search by Han Song, cross-gradient/`ConstrainingModel`
 features by Dieno Diba and Han Song, on top of Yoshiya Usui's original
 FEMTIC) beyond the official release described in
@@ -15,12 +15,15 @@ compile-time-optional features are covered:
 2. [Input file name remapping and `#`-comments](#1-input-file-name-remapping-and--comments) (2026-08-05)
 3. [HDF5 output extension](#2-hdf5-output-extension) (2026-08-21, ported from `femtic_v4_src`)
 
-Each feature is off/on independently and gated behind its own preprocessor
-flag, so any of them can be disabled without affecting the others or the
-base build. See `ECOSYSTEM_STATUS.md` (one level up) for the technical
-detail behind every change made across the whole FEMTIC/FEMTIC-DABIC
-ecosystem, including cross-tree parity notes for `femtic_v4_src` and
-`femtic_v5_src`.
+HDF5 results, HDF5 exchange and input-file mapping can be enabled
+independently. The [Python reader guide](python/README_femtic_hdf5_readers.md)
+describes the optional signed data-misfit gradient in v2.7.2.
+
+When `DISTORTION_SCHEDULE` holds the distortion parameters for the update
+from model i to model i+1, the corresponding columns in the exported
+Jacobian at model i are zero. The file has no separate schedule mask.
+Use the control file and run log to distinguish held parameters from
+physically insensitive ones. The gradient contains only resistivity entries.
 
 ---
 
@@ -164,7 +167,7 @@ That is now decided in `control.dat`, no longer by the build:
 
 | `control.dat` keyword | Needs build flag | Effect when set |
 |---|---|---|
-| `ACTIVATE_HDF5_RESULTS` | `HDF5_OUT=yes` | write `results_iterX.h5` every iteration |
+| `ACTIVATE_HDF5_RESULTS` | `HDF5_OUT=yes` | write `results_iterX.h5` after the starting iteration |
 | `ACTIVATE_HDF5_EXCHANGE` | `HDF5_JAC=yes` | write `exchange.h5` (last scheduled iteration or on convergence, as below) |
 
 ```
@@ -175,6 +178,12 @@ ACTIVATE_HDF5_RESULTS
 ACTIVATE_HDF5_EXCHANGE 1
 ```
 
+- Results include the signed data-misfit gradient at `/model/gradient/raw`
+  whenever `/model/sensitivity` is written. For a run that reaches its
+  iteration limit, this covers iterations strictly between the starting
+  index and that limit. With `ITERATION 0 2`, look in `results_iter1.h5`.
+  The final forward-only evaluation has no gradient. A missing dataset
+  means the gradient is unavailable. The exchange file is optional.
 - Both keywords are optional and default to **off**. A binary built with
   HDF5 support therefore writes no `.h5` file unless `control.dat` asks for
   it. (Before 2026-10-02 a build with `HDF5_OUT=yes` / `HDF5_JAC=yes` wrote
@@ -642,8 +651,51 @@ snippets. Not built with the real MPI/MKL/HDF5 toolchain and not run.
 
 ---
 
-## Pristine originals
+### 2026-12-16: data-misfit gradient in `results_iterN.h5`
 
-Pristine originals of every file touched by any of the above live in
-`orig/` (prefixed `v2.7_`), so each change can be diffed against the
-unmodified FEMTIC-DABIC v2.7 release.
+Added by Volker Rath (DIAS) with the help of Claude Sonnet 5.5 (Anthropic).
+AI-generated code: review before production use.
+
+New datasets, written whenever `/model/sensitivity` is written
+(`HDF5_OUT=yes` build and `ACTIVATE_HDF5_RESULTS`; no new keyword):
+
+```
+/model/gradient/raw                  dPhi_d/dlog10(rho) per block, signed
+```
+
+Phi_d is the sum of squared normalised residuals. Regularisation and
+distortion terms are not included. Each rank adds J^T r of one frequency
+right after computing its Jacobian; the sum is reset at every retrial and
+reduced over all ranks with a factor -2 before writing. The sign is kept;
+fixed blocks hold 0. Cost per rank: one double per free block, and one matrix-vector
+product per frequency.
+
+Files touched: `inversion/Inversion.h`, `inversion/Inversion.cpp`,
+`control/AnalysisControl.cpp`, `io/OutputHDF5.h`, `io/OutputHDF5.cpp`,
+`data/ObservedData.h`, `data/ObservedData.cpp` (the residuals of a single
+frequency can now be assembled; behaviour of the existing routine
+unchanged), `python/femtic_hdf5_readers.py` and its README.
+
+Original contributor tests used g++ with a single process, stand-ins for MPI,
+MKL and PARDISO, and a synthetic tetrahedral model with 20 blocks and 80 data.
+
+- Equal to -2 J^T r computed from `exchange.h5` to 4e-6 or better
+  (INV_METHOD 0 to 3, after retrials, and with DISTORTION 1).
+- Central finite differences of forward runs: with free blocks next to the
+  model boundaries, median difference 0.5 %, worst 12 % (small entries); with
+  interior free blocks only, worst 2.6 %. These differences are those of the
+  Jacobian itself.
+- Inversion results and sensitivities agree with the unmodified code within
+  its own run-to-run scatter.
+
+The original tests above did not cover Intel oneAPI, multiple MPI ranks,
+real data or INV_METHOD 4 to 6. The v2.7.2 integration checks additionally
+compared the signed gradient against the exported weighted Jacobian and
+residuals on a small synthetic case with two Intel MPI ranks.
+
+## Source history
+
+The historical notes refer to the contributor's separate `orig/` directory
+and `ECOSYSTEM_STATUS.md`. These are external to this repository.
+The [four original commits from Volker Rath](https://github.com/hsong-28/FEMTIC-DABIC/compare/b0e1efd635c62bede2e34a6dd3474d4cafa99a64...0d1479af28fecc1a440c4d49b76ae471bd6f033a)
+are preserved in the v2.7.2 history.

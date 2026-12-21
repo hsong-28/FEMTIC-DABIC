@@ -42,6 +42,11 @@ class Inversion{
 
 public:
 	enum InversionMethod{
+		// Zero run (INV_METHOD = -1 in control.dat): read and check ALL input
+		// files, then stop. No forward calculation, no inversion and no result
+		// output is performed. Added by Volker Rath (DIAS) with the help of
+		// Claude Sonnet 5.5 (Anthropic), 2026-11-10.
+		ZERO_RUN = -1,
 		GAUSS_NEWTON_MODEL_SPECE = 0,
 		GAUSS_NEWTON_DATA_SPECE = 1,
 		ABIC_DATA_SPECE = 2,
@@ -86,6 +91,16 @@ public:
 	// ResistivityBlock::outputSensitivityBlock() also uses it
 	// unconditionally -- see Inversion.cpp and AnalysisControl.cpp.
 	double* getSensitivityScalarValuesReduced() const;
+
+#ifdef _HDF5_OUT
+	// Gradient of the data misfit Phi_d = sum(r^2), r = (obs - cal)/SD, with
+	// respect to log10(rho) of each free resistivity block, i.e. -2 J^T r in
+	// modelID order, summed over all PEs. COLLECTIVE (MPI_Allreduce): every
+	// PE must call it. Filled only if ACTIVATE_HDF5_RESULTS is set.
+	// Added by Volker Rath (DIAS) with the help of Claude Sonnet 5.5
+	// (Anthropic), 2026-12-16.
+	std::vector<double> getDataMisfitGradientReduced() const;
+#endif // _HDF5_OUT
 
 #ifdef _HDF5_JAC
 	// Assemble the full dense Jacobian for iterNum from the out-of-core
@@ -213,6 +228,11 @@ private:
 
 	// Sensitivity values
 	double* m_sensitivityScalarValues;
+
+#ifdef _HDF5_OUT
+	// J^T r of the free resistivity blocks, frequencies of this PE only
+	std::vector<double> m_JtrThisPE;
+#endif // _HDF5_OUT
 
 	double alphawithmaxc;
 

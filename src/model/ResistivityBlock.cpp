@@ -1169,7 +1169,9 @@ void ResistivityBlock::calcRougheningMatrix()
 	}
 
 	// Output roughning matrix before converting to CRS format
-	if (ptrAnalysisControl->getIsRougheningMatrixOutputted() && ptrAnalysisControl->getMyPE() == 0)
+	// (A zero run, INV_METHOD = -1, writes no result files; only the log file: added 2026-11-10.)
+	if (ptrAnalysisControl->getIsRougheningMatrixOutputted() && ptrAnalysisControl->getMyPE() == 0
+		&& !ptrAnalysisControl->isZeroRun())
 	{
 		// Only PE 0 output roughning factor
 		m_rougheningMatrix.outputRougheningMatrix();

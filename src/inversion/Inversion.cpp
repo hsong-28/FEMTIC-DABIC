@@ -27,6 +27,7 @@
 // SOFTWARE.
 //-------------------------------------------------------------------------------------------------------
 #include "Inversion.h"
+#include <algorithm>
 #include <limits>
 #include <new>
 #include "ObservedData.h"
@@ -184,6 +185,20 @@ void Inversion::calculateSensitivityMatrix( const int freqIDAmongThisPE, const d
 
 	OutputFiles::m_logFile << "# Calculate sensitivity matrix of frequency " << freq << "[Hz]." << ptrAnalysisControl->outputElapsedTime() << std::endl;
 	ptrObservedData->calculateSensitivityMatrix( m_derivativesOfEMField[0], m_derivativesOfEMField[1], freq, numModel, sensitivityMatrix );
+
+	// DISTORTION_SCHEDULE: in a step that holds the distortion fixed, its
+	// columns get zero weight. The distortion weights of the roughness matrix
+	// are not coupled to resistivity, so the resistivity update is the one
+	// obtained without distortion unknowns.
+	// Added by Volker Rath (DIAS) with the help of Claude Sonnet 5.5
+	// (Anthropic), 2026-11-27.
+	if( ptrAnalysisControl->isDistortionHeld() ){
+		const int numBlockNotFixed = ptrResistivityBlock->getNumResistivityBlockNotFixed();
+		for( long long idat = 0; idat < numDataThisPE; ++idat ){
+			double* const row = sensitivityMatrix + idat * numModel;
+			std::fill( row + numBlockNotFixed, row + numModel, 0.0 );
+		}
+	}
 	
 	// Release memory of derivatives of EM field
 	for( int i = 0; i < 2; ++i ){
@@ -255,6 +270,29 @@ void Inversion::calculateSensitivityMatrix( const int freqIDAmongThisPE, const d
 
 	}
 
+#ifdef _HDF5_OUT
+	// --- Data-misfit gradient ---
+	// Add J^T r of this frequency. J and r are both divided by the data SD.
+	// The residuals belong to the model being linearised: they were computed
+	// by calculateResponseFunctionOfAllStations(), or restored from the
+	// selected line-search trial. Distortion columns are skipped.
+	// Added by Volker Rath (DIAS) with the help of Claude Sonnet 5.5
+	// (Anthropic), 2026-12-16.
+	if( ptrAnalysisControl->isHDF5ResultsActive() ){
+		// Only this frequency: the data IDs of later ones are not yet set.
+		std::vector<double> residual( numDataThisPE, 0.0 );
+		ptrObservedData->calculateResidualVectorOfOneFrequency( freqIDAmongThisPE, 0, residual.data() );
+		const int numBlockNotFixed = static_cast<int>( m_JtrThisPE.size() );
+		for( int idat = 0; idat < numDataThisPE; ++idat ){
+			const double* const row = sensitivityMatrix + static_cast<long long>(idat) * numModel;
+			const double res = residual[idat];
+			for( int imdl = 0; imdl < numBlockNotFixed; ++imdl ){
+				m_JtrThisPE[imdl] += row[imdl] * res;
+			}
+		}
+	}
+#endif // _HDF5_OUT
+
 	delete [] sensitivityMatrix;
 
 #ifdef _DEBUG_WRITE
@@ -300,6 +338,11 @@ void Inversion::allocateMemoryForSensitivityScalarValues(){
 	for( int i = 0; i < numModel; ++i ){
 		m_sensitivityScalarValues[i] = 0.0;
 	}
+
+#ifdef _HDF5_OUT
+	// Reset together with the sensitivities, i.e. at every retrial
+	m_JtrThisPE.assign( ResistivityBlock::getInstance()->getNumResistivityBlockNotFixed(), 0.0 );
+#endif // _HDF5_OUT
 	
 }
 
@@ -1058,6 +1101,21 @@ double* Inversion::getSensitivityScalarValuesReduced() const{
 	MPI_Allreduce( m_sensitivityScalarValues, out, numModel, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD );
 	return out;
 }
+
+#ifdef _HDF5_OUT
+// Data-misfit gradient -2 J^T r summed over all PEs. COLLECTIVE CALL.
+// Added by Volker Rath (DIAS) with the help of Claude Sonnet 5.5
+// (Anthropic), 2026-12-16.
+std::vector<double> Inversion::getDataMisfitGradientReduced() const{
+	const int num = static_cast<int>( m_JtrThisPE.size() );
+	std::vector<double> gradient( num, 0.0 );
+	MPI_Allreduce( m_JtrThisPE.data(), gradient.data(), num, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD );
+	for( int i = 0; i < num; ++i ){
+		gradient[i] *= -2.0;
+	}
+	return gradient;
+}
+#endif // _HDF5_OUT
 
 #ifdef _HDF5_JAC
 // Assemble the full dense Jacobian for iterNum from the out-of-core

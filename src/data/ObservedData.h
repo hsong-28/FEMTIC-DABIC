@@ -70,6 +70,18 @@ public:
 	// Get total number of different frquencies
 	int getTotalNumberOfDifferenetFrequencies() const;
 
+	// Get total number of stations of all types. Always available, unlike the
+	// per-type getNumStations*() accessors further down (_HDF5_OUT only);
+	// used by the zero-run summary (INV_METHOD = -1). Added 2026-11-10 by
+	// Volker Rath (DIAS) with the help of Claude Sonnet 5.5 (Anthropic).
+	int getTotalNumberOfStations() const
+	{
+		return m_numStationsMT + m_numStationsApparentResistivityAndPhase
+			+ m_numStationsHTF + m_numStationsVTF + m_numStationsPT
+			+ m_numStationsNMT + m_numStationsNMT2
+			+ m_numStationsNMT2ApparentResistivityAndPhase;
+	}
+
 	// Get frequency value
 	double getFrequencyValue( const int num ) const;
 
@@ -107,6 +119,9 @@ public:
 
 	// Calculate data vector of this PE
 	void calculateResidualVectorOfDataThisPE( double* const vector ) const;
+
+	// Calculate residual vector of one frequency, written from vector[offset] on
+	void calculateResidualVectorOfOneFrequency( const int ifreq, const int offset, double* const vector ) const;
 
 	// Get number of interpolator vectors
 	int getNumInterpolatorVectors() const;

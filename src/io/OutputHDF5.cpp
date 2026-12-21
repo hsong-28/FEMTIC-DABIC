@@ -242,7 +242,8 @@ using namespace FemticHDF5;
 // in one results_iterN.h5 -- see OutputHDF5.h. Still PE-0-only and still
 // must never itself call an MPI collective (see header comment /
 // 2026-09-09 deadlock fix, unchanged by this reorganisation).
-static void writeModelGroup( hid_t fid, const int iterNum, const double* sensitivityScalarValuesReduced )
+static void writeModelGroup( hid_t fid, const int iterNum, const double* sensitivityScalarValuesReduced,
+                             const double* misfitGradientReduced )
 {
     const AnalysisControl* const pAC = AnalysisControl::getInstance();
 
@@ -390,6 +391,33 @@ static void writeModelGroup( hid_t fid, const int iterNum, const double* sensiti
             ds.close(); sp.close();
         }
         grpSens.close();
+    }
+
+    //------------------------------------------------------------------
+    // /model/gradient  (signed data-misfit gradient per block)
+    // Added by Volker Rath (DIAS) with the help of Claude Sonnet 5.5
+    // (Anthropic), 2026-12-16.
+    //------------------------------------------------------------------
+    if( misfitGradientReduced != nullptr ){
+        // Already summed over all PEs. Stored with its sign, so there is no
+        // floor value as for the sensitivity. Fixed blocks hold 0.
+        const int nBlocksG = pRB->getNumResistivityBlockTotal();
+        std::vector<double> gradRaw( nBlocksG, 0.0 );
+        for( int iblk = 0; iblk < nBlocksG; ++iblk ){
+            if( pRB->isFixedResistivityValue( iblk ) ) continue;
+            gradRaw[iblk] = misfitGradientReduced[ pRB->getModelIDFromBlockID( iblk ) ];
+        }
+
+        HdfHandle grpGrad( H5Gcreate2( grpModel, "gradient",
+                                     H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT ), H5Gclose );
+        const hsize_t dimG = (hsize_t)nBlocksG;
+        HdfHandle sp( H5Screate_simple( 1, &dimG, NULL ), H5Sclose );
+        HdfHandle ds( H5Dcreate2( grpGrad, "raw", H5T_NATIVE_DOUBLE,
+                                sp, H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT ), H5Dclose );
+        hdf5check( H5Dwrite( ds, H5T_NATIVE_DOUBLE, H5S_ALL, H5S_ALL,
+                  H5P_DEFAULT, gradRaw.data() ), "H5Dwrite" );
+        ds.close(); sp.close();
+        grpGrad.close();
     }
 #endif // _HDF5_OUT
 
@@ -850,6 +878,7 @@ static void writeDistortionGroup( hid_t fid, const int iterNum )
 // writeModelGroup() above, which apply here unchanged.
 void outputResultsToHDF5( const int iterNum,
                            const double* sensitivityScalarValuesReduced,
+                           const double* misfitGradientReduced,
                            const std::vector<FemticHDF5CalcRow>& calcRowsAll )
 {
     const AnalysisControl* const pAC = AnalysisControl::getInstance();
@@ -859,7 +888,7 @@ void outputResultsToHDF5( const int iterNum,
     fname << "results_iter" << iterNum << ".h5";
 
     if( !writeHdfFile(fname.str(), iterNum, [&](hid_t fid) {
-        writeModelGroup( fid, iterNum, sensitivityScalarValuesReduced );
+        writeModelGroup( fid, iterNum, sensitivityScalarValuesReduced, misfitGradientReduced );
         writeDataGroup( fid, iterNum, calcRowsAll );
         writeDistortionGroup( fid, iterNum );
     }) ) return;

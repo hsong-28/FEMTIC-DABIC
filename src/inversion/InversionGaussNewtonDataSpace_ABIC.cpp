@@ -850,7 +850,11 @@ void InversionGaussNewtonDataSpace_ABIC::inversionCalculation( const bool writeJ
 		// Calculate determinant from block diagonal matrix D (matrixToBeInverted after "LAPACKE_dsptrf")
 		// https://netlib.org/lapack/explore-html/d8/d08/group__hptrf_ga9adb8a8020b104eaaf72c2aad7861a8c.html
 		double determinant = 0.0; // Store ln of determinant for numerical stability
-		int tem = 0;
+		// tem: packed-storage index of the current diagonal element. It reaches
+		// about N*N/2, which does not fit into int for N >= 65536.
+		// Changed by Volker Rath (DIAS) with the help of Claude Sonnet 5.5
+		// (Anthropic), 2026-11-27: type, and the missing step in the Cholesky loop.
+		long long tem = 0;
 		// std::cout << " # calculate the determinant of matrix(I + J inv(RTR)JT) ... " << std::endl;
 		if (positiveDefinite)
 		// LAPACKE_dpptrf : A = [L] [L]T
@@ -860,6 +864,7 @@ void InversionGaussNewtonDataSpace_ABIC::inversionCalculation( const bool writeJ
 			for (int i = 0; i < numDataTotal_64; ++i)
 			{
 				determinant += std::log(std::fabs(matrixToBeInverted[tem])); // ln of diagonal element
+				tem += (numDataTotal_64 - i);								 // Move to next diagonal element
 			}
 			determinant = determinant * 2.0;
 		}

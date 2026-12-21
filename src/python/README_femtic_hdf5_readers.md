@@ -125,6 +125,7 @@ J_distortion = jac.J[:, n_free_rho:]  # separate parameters, possibly zero colum
 /model/mesh/elem_nodes                int[nElem,nNodesPerElem]
 /model/sensitivity/raw                double[nBlocks]     only if computed
 /model/sensitivity/volume_normalised  double[nBlocks]     only if computed
+/model/gradient/raw                   double[nBlocks]     DABIC, with the sensitivity
 /data/metadata                        @nRows @iterNum @nMissingCalc
 /data/data                            compound[nRows]: freq, datatype, site_id,
                                       site_x, site_y, site_z, re_val, im_val,
@@ -176,6 +177,22 @@ change; the file layout above is unaffected. Files written before the fix
 may still hold the summed-over-retrials values for iterations that needed
 a retrial; there is no attribute distinguishing old files from new ones.
 
+### Data-misfit gradient (FEMTIC-DABIC, added 2026-12-16)
+
+- `raw[k]` = dPhi_d / dm_k, with its sign, where Phi_d is the sum of squared normalised
+  residuals (the `Misfit` column of the `.cnv` file) and m_k = log10(rho_k).
+  It equals -2 J^T r with J the Jacobian of this iteration's model.
+- Data term only: no roughness, reference, cross-gradient or distortion
+  penalty. It therefore need not vanish when the inversion has converged.
+- Only the raw signed values are stored (no volume-normalised set).
+- A positive value means that the misfit grows when rho_k is raised. For the
+  magnitude use `np.abs(res.model.gradient_raw)`.
+- Indexing as for the sensitivity. Fixed blocks hold 0; there is no floor
+  value.
+- Written to the same files as the sensitivity. Older files and the v4 and
+  v5 trees have no gradient: the fields are `None`, or filled with
+  `sens_fill` if that is given.
+
 ### `read_results_hdf5(path, sens_fill=None) -> FemticResults`
 
 | Field | Type | Description |
@@ -203,12 +220,15 @@ a retrial; there is no attribute distinguishing old files from new ones.
 | `sensitivity_raw` | `(nBlocks,)` or `None` | see above |
 | `sensitivity_volume_normalised` | `(nBlocks,)` or `None` | see above |
 | `sensitivity_computed` | `bool` | sensitivity present in the file |
+| `gradient_raw` | `(nBlocks,)` or `None` | data-misfit gradient, see above |
+| `gradient_computed` | `bool` | gradient present in the file |
 | `iteration`, `attrs`, `raw_blocks` | | `@iterNum`, `/model/metadata`, full `/model/blocks` |
 | `rho_xx` ... `slant`, `is_anisotropic` | `(nBlocks,)` or `None` | v5 anisotropic runs only |
 | `n_blocks` | property | number of blocks |
 | `free_mask` | property, `(nBlocks,)` bool | True for free blocks |
 | `model_to_block` | property, `(nFreeResistivity,)` or `None` | blockID of each free resistivity parameter; excludes distortion columns |
 | `sensitivity_per_element(volume_normalised=True)` | method | sensitivity mapped to elements |
+| `gradient_per_element()` | method | gradient mapped to elements |
 
 ### Data codes
 

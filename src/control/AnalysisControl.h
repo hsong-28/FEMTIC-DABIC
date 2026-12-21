@@ -362,6 +362,25 @@ public:
 	// Get inversion method
 	int getInversionMethod() const;
 
+	// Get flag specifing whether this is a zero run (INV_METHOD = -1 in
+	// control.dat): all input files are read and checked, then the program
+	// stops before any forward calculation, inversion or result output.
+	// Added by Volker Rath (DIAS) with the help of Claude Sonnet 5.5
+	// (Anthropic), 2026-11-10.
+	bool isZeroRun() const;
+
+	// DISTORTION_SCHEDULE <N> <K> : the distortion parameters are inverted for
+	// iteration N and then every K-th iteration, and held fixed otherwise.
+	// "Iteration m" is the model written as ..._iter<m>.dat.
+	// Added by Volker Rath (DIAS) with the help of Claude Sonnet 5.5
+	// (Anthropic), 2026-11-27.
+	// Whether the inversion step producing model iterNum inverts the distortion
+	bool isDistortionInvertedForModel(const int iterNum) const;
+	// Whether the current step (current iteration -> next) holds the distortion fixed
+	bool isDistortionHeld() const;
+	// One-line description of the schedule for the log
+	std::string describeDistortionSchedule() const;
+
 	// Get flag specifing whether observation point is moved to the horizontal center of the element including it
 	int getIsObsLocMovedToCenter() const;
 
@@ -473,6 +492,11 @@ private:
 	// Read analysis control data from "control.dat"
 	void inputControlData();
 
+	// Write the summary of a zero run (INV_METHOD = -1) to the log file and,
+	// on PE 0, to the console: which input files were read and checked, and
+	// the sizes of mesh, model and data. Added 2026-11-10.
+	void outputZeroRunSummary() const;
+
 	// Flag specifing whether each parameter has already read from control.dat
 	enum controlParameterID
 	{
@@ -528,6 +552,7 @@ private:
 		DATA_SPACE_METHOD,
 		ACTIVATE_HDF5_RESULTS,  // 2026-10-02: runtime switch for results_iterX.h5
 		ACTIVATE_HDF5_EXCHANGE, // 2026-10-02: runtime switch for exchange.h5
+		DISTORTION_SCHEDULE,    // 2026-11-27: start and interval of distortion inversion
 #ifdef _ANISOTOROPY
 		ANISOTROPY,
 #endif
@@ -661,6 +686,11 @@ private:
 
 	// Current iteration number
 	int m_iterationNumCurrent;
+
+	// DISTORTION_SCHEDULE (2026-11-27); without the keyword every step inverts
+	bool m_useDistortionSchedule = false;
+	int m_distortionScheduleStart = 1;
+	int m_distortionScheduleInterval = 1;
 
 	// Threshold value for decreasing
 	double m_thresholdValueForDecreasing;
