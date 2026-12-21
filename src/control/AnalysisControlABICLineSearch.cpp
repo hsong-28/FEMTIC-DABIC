@@ -216,6 +216,22 @@ References:
 	fb[1] = m_ABICub[1] - m_tolreq; // Function value at upper bound
 	fc = fb;						// Function value at midpoint
 	double c = 0.0, dd = 0.0, e = 0.0;
+	// The caller last evaluated the upper endpoint. Brent's rotations move
+	// model snapshots but not the current responses or inversion diagnostics.
+	// Return one coherent trial; fb[1] is RMS minus the target, not RMS.
+	double lastEvaluatedStep = m_stepsizeub;
+	const auto acceptRoot = [&](const double step) -> double {
+		m_stepLengthDampingFactorCur = step;
+		if (step != lastEvaluatedStep)
+		{
+			m_ptrInversion->inversionCalculation();
+		}
+		m_abic = m_ptrInversion->getabic();
+		ptrResistivityBlock->copyResistivityValuesNotFixedToPWK2();
+		ptrObservedData->copyDistortionParamsCurToPWK2();
+		ptrObservedData->cacheSelectedTrialForwardResponse();
+		return step;
+	};
 
 	int myProcessID = getMyPE();
 	if (fa[1] * fb[1] > 0.0)
@@ -224,7 +240,7 @@ References:
 		{
 			std::cout << "ROOT NOT BRACKETED IN FROOT" << std::endl;
 		}
-		return b; // Return upper bound as fallback
+		return acceptRoot(b); // Preserve the existing upper-bound fallback.
 	}
 
 	// Copy initial models
@@ -267,9 +283,7 @@ References:
 		// Check for convergence
 		if (std::fabs(xm) <= tol1 || std::fabs(fb[1]) < 0.001 * m_tolreq)
 		{
-			m_abic = fb;
-			ptrObservedData->cacheSelectedTrialForwardResponse();
-			return b; // Found root
+			return acceptRoot(b); // Found root
 		}
 
 		// Attempt inverse quadratic interpolation
@@ -329,6 +343,7 @@ References:
 
 		m_stepLengthDampingFactorCur = b;
 		m_ptrInversion->inversionCalculation();
+		lastEvaluatedStep = b;
 		fb = m_ptrInversion->getabic();
 		fb[1] = fb[1] - m_tolreq; // Recalculate function value at new b
 		ptrResistivityBlock->copyResistivityValuesNotFixedToPWK2();
@@ -340,9 +355,7 @@ References:
 	{
 		std::cerr << "MAXIMUM ITERATIONS EXCEEDED IN FROOT" << std::endl;
 	}
-	m_abic = fb;
-	ptrObservedData->cacheSelectedTrialForwardResponse();
-	return b; // Return best estimate
+	return acceptRoot(b); // Preserve the existing best-estimate selection.
 }
 
 // subroutine of ABIC inversion
