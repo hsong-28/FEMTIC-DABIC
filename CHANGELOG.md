@@ -1,5 +1,50 @@
 # Changelog
 
+## v2.7.2 - Dec. 21, 2026
+
+### Contributions from Volker Rath
+
+Volker Rath (DIAS) contributed the input-only check, iteration-based
+scheduling of distortion updates, and signed data-misfit gradients in HDF5
+output. He also contributed fixes to the ABIC log-determinant calculation
+and OCCAM distortion updates.
+
+- Set `INV_METHOD` to `-1` for a zero run. The program reads the configured
+  inputs, locates stations and builds the roughening matrix. It skips forward
+  solves, inversion and result files. Rank logs are still written. Restore the
+  intended method before running the calculation. The check cannot verify
+  compatibility with the method it replaces.
+- With `DISTORTION` set to 1, 2 or 3, the optional `DISTORTION_SCHEDULE`
+  takes a positive first model index and a positive interval. For example,
+  `2 3` allows updates at models 2, 5, 8 and so on. Restarts keep the
+  original numbering. Omitting the schedule allows updates at every step.
+  During a hold, the exported Jacobian has zero distortion columns.
+- With `HDF5_OUT=yes` and `ACTIVATE_HDF5_RESULTS 1`, results containing
+  sensitivity also contain `/model/gradient/raw`. This is the signed
+  derivative of the sum of squared normalized residuals with respect to
+  `log10(rho)` per block. It excludes penalties and is zero for fixed blocks.
+  The Python reader supports older files without this dataset.
+- In ABIC, the packed Cholesky loop now advances to each diagonal entry
+  when `INV_MAT_POSITIVE_DEFINITE` is enabled. Both packed factorization
+  paths use a 64-bit diagonal index. The correction can change the selected
+  trade-off parameter.
+- OCCAM applies the distortion increment before evaluating a trial response.
+
+### Additional corrections by Han Song
+
+- Include the distortion penalty in the objective at a nonzero restart,
+  even when the initial convergence-table row is suppressed.
+- Keep the selected ABIC step, model, distortion, RMS and cached response
+  together. Re-evaluate the selected step when the last trial differs.
+- Retain the linear damping factor returned by the ABIC root search with
+  the Laplacian filter.
+- Write distortion parameters with 17 significant digits. Existing
+  whitespace-delimited inputs remain readable. External fixed-width readers
+  may need adjustment for the wider scientific-notation fields.
+
+The new controls are optional. See the [usage notes](README.md) and
+[HDF5 guide](src/README_hdf5.md) for examples and output timing.
+
 ## v2.7.1 - Oct. 3, 2026
 
 Integrated Volker Rath's HDF5 output

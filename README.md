@@ -6,7 +6,7 @@ variant of Akaike's Bayesian Information Criterion (DABIC) for statistically
 guided selection of the regularization parameter and model. OCCAM and nonlinear
 cubic-spline L-curve inversion offer alternative paths.
 
-Current release: **v2.7.1**.
+**v2.7.2** · December 21, 2026
 
 ## Main Features
 
@@ -16,14 +16,12 @@ Current release: **v2.7.1**.
 - optional reference-model constraints;
 - linearized model-resolution and uncertainty appraisal (experimental; further testing in progress);
 - optional HDF5 export of resistivity models, predicted responses, the
-  data-weighted Jacobian, and the roughening matrix.
+  signed data-misfit gradient, data-weighted Jacobian and roughening matrix.
 
 ## Documentation
 
-The base user manual and v2.7.1 additions are available in:
-
 - [FEMTIC-DABIC User Manual v2.7.0](docs/FEMTIC-DABIC_UserManual_v2.7.0.pdf)
-- [v2.7.1 HDF5 and workflow additions](src/README_hdf5.md)
+- [v2.7.2 HDF5 and workflow additions](src/README_hdf5.md)
 
 ## Build
 
@@ -79,6 +77,46 @@ mpirun -np 2 /path/to/FEMTIC-DABIC/src/femtic-dabic
 stabilization is enabled. See the User Manual before preparing a scientific or
 production run.
 
+## Input check before a run
+
+Volker Rath's zero run uses the existing `INV_METHOD` entry. In a separate
+run directory, replace its value in `control.dat` and keep the remaining
+inputs and the intended starting iteration unchanged.
+
+```text
+INV_METHOD
+-1
+```
+
+Use the same executable and launch command as for the calculation. Check
+the exit status and the `ZERO RUN` summary on the console and in the rank
+logs. This mode reads the configured inputs, locates stations in the mesh
+and constructs the roughening matrix. It skips forward solves, inversion
+and result output. The usual rank logs are still written.
+
+Restore the intended `INV_METHOD` for the actual calculation. A successful
+check cannot confirm method-specific settings such as the pairing with
+`TYPE_OF_TRADE_OFF_PARAMETER`, solver memory or convergence. With a normal
+method selected, `ITERATION 0 0` still performs a forward calculation.
+
+## Scheduling distortion updates
+
+Keep the existing `DISTORTION` mode (1, 2 or 3) and its weights. To start
+updating distortion at model 2 and repeat every three models, add the
+following before `END` in `control.dat`.
+
+```text
+DISTORTION_SCHEDULE
+2 3
+```
+
+This schedule allows updates at models 2, 5, 8 and so on. Between updates,
+the program uses the last accepted distortion in its forward responses.
+Both integers must be positive. The schedule uses absolute model numbers
+across restarts. Omit this keyword to allow updates at every step.
+For model-space inversion (`INV_METHOD 0`), use nonzero distortion weights
+when holding parameters fixed.
+
 ## Examples
 
 A runnable example set based on the simplified Atotsugawa Fault model is
@@ -120,15 +158,18 @@ LICENSE    MIT license and FEMTIC/FEMTIC-DABIC attribution
 Full inversion outputs, debug runs, and server scratch directories are not
 included in the GitHub source release.
 
-## Release Note
+## Release notes for v2.7.2
 
-***v2.7.1*** Oct. 3, 2026: Integrated Volker Rath's HDF5 output
-and Python readers, optional input-file mapping, control-file enhancements,
-sensitivity exports, and signed model-resolution diagonal correction.
-Follow-up maintenance unifies the Makefile, validates control inputs, and
-checks optional exports while retaining the existing output formats.
+Volker Rath (DIAS) contributed the input-only check, iteration-based
+scheduling of distortion updates, and signed data-misfit gradients in HDF5
+output. He also contributed fixes to the ABIC log-determinant calculation
+and OCCAM distortion updates.
 
-For earlier changes, see the [CHANGELOG](CHANGELOG.md).
+Han Song made four additional corrections to the restart distortion penalty,
+the pairing of accepted ABIC models with forward responses, the Laplacian
+ABIC step length and the precision of saved distortion parameters.
+
+See the [changelog](CHANGELOG.md) for details and compatibility notes.
 
 ## Citation
 

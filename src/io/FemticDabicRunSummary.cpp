@@ -100,7 +100,7 @@ void outputStartupLog(std::ostream& out, const StartupSummary& summary){
 	out << " Copyright (c) 2026 Han Song" << std::endl;
 	out << " Modified from Copyright (c) 2021 Yoshiya Usui" << std::endl;
 	out << " Developer: Han Song" << std::endl;
-	out << " Contributors: Yoshiya Usui, Dieno Diba, Makoto Uyeshima, Peng Yu" << std::endl;
+	out << " Contributors: Yoshiya Usui, Dieno Diba, Makoto Uyeshima, Peng Yu, Volker Rath" << std::endl;
 	out << " Contact: han.song@tu-berlin.de | 1831736@tongji.edu.cn" << std::endl;
 	out << " --------------------------------------------------- " << std::endl;
 	out << " Initializing FEMTIC-DABIC ..." << std::endl;
@@ -129,7 +129,7 @@ void outputStartupConsole(std::ostream& out, const StartupSummary& summary){
 	out << " Copyright (c) 2026 Han Song" << std::endl;
 	out << " Modified from Copyright (c) 2021 Yoshiya Usui" << std::endl;
 	out << " Developer: Han Song" << std::endl;
-	out << " Contributors: Yoshiya Usui, Dieno Diba, Makoto Uyeshima, Peng Yu" << std::endl;
+	out << " Contributors: Yoshiya Usui, Dieno Diba, Makoto Uyeshima, Peng Yu, Volker Rath" << std::endl;
 	out << " Contact: han.song@tu-berlin.de | 1831736@tongji.edu.cn" << std::endl;
 	out << " --------------------------------------------------- " << std::endl;
 	out << " Initializing FEMTIC-DABIC ..." << std::endl;
