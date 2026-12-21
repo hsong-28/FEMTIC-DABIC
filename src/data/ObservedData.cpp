@@ -2441,7 +2441,7 @@ void ObservedData::outputDistortionParams( const int iterNum ) const{
 	if( (AnalysisControl::getInstance())->getTypeOfDistortion() == AnalysisControl::ESTIMATE_DISTORTION_MATRIX_DIFFERENCE ){
 
 		for( int i = 0; i < m_numStationsMT; ++i ){
-			fprintf(fp, "%10d%15lf%15lf%15lf%15lf%10d\n",  m_observedStationMT[i].getStationID(),
+			fprintf(fp, "%10d %24.16e %24.16e %24.16e %24.16e %10d\n",  m_observedStationMT[i].getStationID(),
 				m_observedStationMT[i].getDistortionParams(ObservedDataStationMT::COMPONENT_ID_CXX),
 				m_observedStationMT[i].getDistortionParams(ObservedDataStationMT::COMPONENT_ID_CXY),
 				m_observedStationMT[i].getDistortionParams(ObservedDataStationMT::COMPONENT_ID_CYX),
@@ -2449,7 +2449,7 @@ void ObservedData::outputDistortionParams( const int iterNum ) const{
 				m_observedStationMT[i].doesFixDistortionMatrix() ? 1 : 0 );
 		}
 		for( int i = 0; i < m_numStationsApparentResistivityAndPhase; ++i ){
-			fprintf(fp, "%10d%15lf%15lf%15lf%15lf%10d\n",  m_observedStationApparentResistivityAndPhase[i].getStationID(),
+			fprintf(fp, "%10d %24.16e %24.16e %24.16e %24.16e %10d\n",  m_observedStationApparentResistivityAndPhase[i].getStationID(),
 				m_observedStationApparentResistivityAndPhase[i].getDistortionParams(ObservedDataStationMT::COMPONENT_ID_CXX),
 				m_observedStationApparentResistivityAndPhase[i].getDistortionParams(ObservedDataStationMT::COMPONENT_ID_CXY),
 				m_observedStationApparentResistivityAndPhase[i].getDistortionParams(ObservedDataStationMT::COMPONENT_ID_CYX),
@@ -2461,7 +2461,7 @@ void ObservedData::outputDistortionParams( const int iterNum ) const{
 	else if( (AnalysisControl::getInstance())->getTypeOfDistortion() == AnalysisControl::ESTIMATE_GAINS_AND_ROTATIONS ){
 
 		for( int i = 0; i < m_numStationsMT; ++i ){
-			fprintf(fp, "%10d%15lf%15lf%15lf%15lf%10d\n",  m_observedStationMT[i].getStationID(),
+			fprintf(fp, "%10d %24.16e %24.16e %24.16e %24.16e %10d\n",  m_observedStationMT[i].getStationID(),
 				m_observedStationMT[i].getDistortionParams(ObservedDataStationMT::EX_GAIN),
 				m_observedStationMT[i].getDistortionParams(ObservedDataStationMT::EY_GAIN),
 				m_observedStationMT[i].getDistortionParams(ObservedDataStationMT::EX_ROTATION) * CommonParameters::rad2deg,
@@ -2469,7 +2469,7 @@ void ObservedData::outputDistortionParams( const int iterNum ) const{
 				m_observedStationMT[i].doesFixDistortionMatrix() ? 1 : 0 );
 		}
 		for( int i = 0; i < m_numStationsApparentResistivityAndPhase; ++i ){
-			fprintf(fp, "%10d%15lf%15lf%15lf%15lf%10d\n",  m_observedStationApparentResistivityAndPhase[i].getStationID(),
+			fprintf(fp, "%10d %24.16e %24.16e %24.16e %24.16e %10d\n",  m_observedStationApparentResistivityAndPhase[i].getStationID(),
 				m_observedStationApparentResistivityAndPhase[i].getDistortionParams(ObservedDataStationMT::EX_GAIN),
 				m_observedStationApparentResistivityAndPhase[i].getDistortionParams(ObservedDataStationMT::EY_GAIN),
 				m_observedStationApparentResistivityAndPhase[i].getDistortionParams(ObservedDataStationMT::EX_ROTATION) * CommonParameters::rad2deg,
@@ -2481,13 +2481,13 @@ void ObservedData::outputDistortionParams( const int iterNum ) const{
 	else if( (AnalysisControl::getInstance())->getTypeOfDistortion() == AnalysisControl::ESTIMATE_GAINS_ONLY ){
 
 		for( int i = 0; i < m_numStationsMT; ++i ){
-			fprintf(fp, "%10d%15lf%15lf%10d\n",  m_observedStationMT[i].getStationID(),
+			fprintf(fp, "%10d %24.16e %24.16e %10d\n",  m_observedStationMT[i].getStationID(),
 				m_observedStationMT[i].getDistortionParams(ObservedDataStationMT::EX_GAIN),
 				m_observedStationMT[i].getDistortionParams(ObservedDataStationMT::EY_GAIN),
 				m_observedStationMT[i].doesFixDistortionMatrix() ? 1 : 0 );
 		}
 		for( int i = 0; i < m_numStationsApparentResistivityAndPhase; ++i ){
-			fprintf(fp, "%10d%15lf%15lf%10d\n",  m_observedStationApparentResistivityAndPhase[i].getStationID(),
+			fprintf(fp, "%10d %24.16e %24.16e %10d\n",  m_observedStationApparentResistivityAndPhase[i].getStationID(),
 				m_observedStationApparentResistivityAndPhase[i].getDistortionParams(ObservedDataStationMT::EX_GAIN),
 				m_observedStationApparentResistivityAndPhase[i].getDistortionParams(ObservedDataStationMT::EY_GAIN),
 				m_observedStationApparentResistivityAndPhase[i].doesFixDistortionMatrix() ? 1 : 0 );
